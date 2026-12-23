@@ -46,6 +46,9 @@ data class PartResumeNotice(
     val mediaKey: String get() = "$bvid:$targetCid"
 }
 
+/** How long the notice stays up: longer than a passive toast, since it has to be read and tapped. */
+internal const val PART_RESUME_NOTICE_VISIBLE_MS = 5_000L
+
 internal fun buildPartResumeNoticeMessage(partNumber: Int): String =
     "上次看到第${partNumber}P，点击跳转"
 
