@@ -306,7 +306,7 @@ class DanmakuSettingsMappingPolicyTest {
             floatPreferencesKey("danmaku_inner_screen_font_scale") to 1.8f,
         )
         val outer = mapDanmakuSettingsFromPreferences(prefs, landscapeScope)
-        val inner = mapDanmakuSettingsFromPreferences(prefs, landscapeScope, DanmakuFontScaleSlot.INNER_SCREEN)
+        val inner = SettingsManager.mapDanmakuSettingsFromPreferences(prefs, landscapeScope, DanmakuFontScaleSlot.INNER_SCREEN)
         assertEquals(1f, outer.fontScale)
         assertEquals(outer.copy(fontScale = 1.8f), inner)
     }
@@ -345,7 +345,7 @@ class DanmakuSettingsMappingPolicyTest {
     }
 
     private fun fontScale(preferences: Preferences, slot: DanmakuFontScaleSlot): Float =
-        mapDanmakuSettingsFromPreferences(preferences, fontScaleSlot = slot).fontScale
+        SettingsManager.mapDanmakuSettingsFromPreferences(preferences, fontScaleSlot = slot).fontScale
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> propertyValue(instance: Any, name: String): T {
