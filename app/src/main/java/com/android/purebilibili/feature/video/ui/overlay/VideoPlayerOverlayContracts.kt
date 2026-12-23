@@ -106,8 +106,6 @@ data class VideoPlayerOverlayState(
     val portraitDanmakuDisplayAreaMode: PortraitDanmakuDisplayAreaMode =
         PortraitDanmakuDisplayAreaMode.SCREEN_TOP,
     val danmakuSettingsScope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT,
-    /** Inline and fullscreen share one danmaku size, so the settings offer a single size slider. */
-    val keepInlineDanmakuSize: Boolean = false,
     val subtitleControlState: SubtitleControlUiState = SubtitleControlUiState(),
     val subtitleTracks: List<com.android.purebilibili.feature.video.subtitle.SubtitleTrackMeta> = emptyList(),
     val acquireNativeSubtitles: Boolean = false,

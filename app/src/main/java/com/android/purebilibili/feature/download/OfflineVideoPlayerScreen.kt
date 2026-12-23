@@ -72,6 +72,7 @@ import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.feature.video.ui.overlay.SeekFeedbackText
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.danmaku.configureAsPassiveDanmakuOverlay
+import com.android.purebilibili.feature.video.danmaku.currentDanmakuFontScaleSlot
 import com.android.purebilibili.feature.video.danmaku.rememberDanmakuManager
 import com.android.purebilibili.feature.video.ui.gesture.GestureLevelKind
 import com.android.purebilibili.feature.video.ui.gesture.GestureLevelOverlayContent
@@ -146,9 +147,10 @@ fun OfflineVideoPlayerScreen(
             isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         )
     }
-    val danmakuSettings by SettingsManager
-        .getDanmakuSettings(context, danmakuSettingsScope)
-        .collectAsStateWithLifecycle(initialValue = DanmakuSettings())
+    val danmakuFontScaleSlot = currentDanmakuFontScaleSlot(danmakuSettingsScope)
+    val danmakuSettings by remember(context, danmakuSettingsScope, danmakuFontScaleSlot) {
+        SettingsManager.getDanmakuSettings(context, danmakuSettingsScope, danmakuFontScaleSlot)
+    }.collectAsStateWithLifecycle(initialValue = DanmakuSettings())
     val longPressSpeed by SettingsManager
         .getLongPressSpeed(context)
         .collectAsStateWithLifecycle(initialValue = DEFAULT_LONG_PRESS_SPEED)

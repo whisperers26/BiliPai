@@ -13,6 +13,7 @@ import com.android.purebilibili.core.theme.resolveAccessibleContainerColors
 import com.android.purebilibili.core.store.DanmakuPanelWidthMode
 import com.android.purebilibili.core.store.DanmakuSettingsScope
 import com.android.purebilibili.core.store.PortraitDanmakuDisplayAreaMode
+import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
 import com.android.purebilibili.feature.video.danmaku.DanmakuBlockRuleSections
 import com.android.purebilibili.feature.video.danmaku.DanmakuBlockRuleImportResult
 import com.android.purebilibili.feature.video.danmaku.parseDanmakuBlockRuleImport
@@ -339,6 +340,9 @@ fun DanmakuSettingsPanel(
     val colorScheme = MaterialTheme.colorScheme
     val panelColors = rememberDanmakuPanelColors(colorScheme)
     val isFullscreenStyle = false
+    // The inner screen has one danmaku size of its own; the inline and fullscreen ones are the outer screen's.
+    val isFoldableInnerScreen = LocalAppWindowAdaptiveInfo.current.displayContext.isFoldableInnerScreen
+    val fontScaleLabel = if (isFoldableInnerScreen) "内屏字体大小" else "字体大小"
     val showSectionBasic = true
     val showSectionAdvanced = true
     val showSectionBlocking = true
@@ -410,10 +414,15 @@ fun DanmakuSettingsPanel(
                         )
                         DanmakuSliderItem("字体粗细", fontWeight.toFloat(), 1f..9f, displayValue = { "${it.roundToInt()}" }, onValueChange = { onFontWeightChange(it.roundToInt()) }, colors = panelColors, resetValue = 6f, steps = 7, onValuePreview = onSliderPreview?.let { preview -> { next -> preview(DanmakuSliderParameter.FONT_WEIGHT, next) } })
                         DanmakuSliderItem("描边粗细", strokeWidth, 0f..5f, displayValue = { "$it" }, onValueChange = onStrokeWidthChange, colors = panelColors, resetValue = 1.5f, steps = 9, onValuePreview = onSliderPreview?.let { preview -> { next -> preview(DanmakuSliderParameter.STROKE_WIDTH, next) } })
-                        DanmakuSliderItem("字体大小", inlineFontScale, 0.5f..2.5f, displayValue = { "${(it * 100).roundToInt()}%" }, onValueChange = onInlineFontScaleChange ?: onFontScaleChange, colors = panelColors, resetValue = 1f,
-                            onValuePreview = if (onInlineFontScaleChange == null) onSliderPreview?.let { preview -> { next -> preview(DanmakuSliderParameter.FONT_SCALE, next) } } else null)
-                        onFullscreenFontScaleChange?.let { change ->
-                            DanmakuSliderItem("全屏字体大小", fullscreenFontScale, 0.5f..2.5f, displayValue = { "${(it * 100).roundToInt()}%" }, onValueChange = change, colors = panelColors, resetValue = 1f)
+                        val previewFontScale: ((Float) -> Unit)? = onSliderPreview?.let { preview -> { next -> preview(DanmakuSliderParameter.FONT_SCALE, next) } }
+                        if (isFoldableInnerScreen) {
+                            DanmakuSliderItem(fontScaleLabel, fontScale, 0.5f..2.5f, displayValue = { "${(it * 100).roundToInt()}%" }, onValueChange = onFontScaleChange, colors = panelColors, resetValue = 1f, onValuePreview = previewFontScale)
+                        } else {
+                            DanmakuSliderItem(fontScaleLabel, inlineFontScale, 0.5f..2.5f, displayValue = { "${(it * 100).roundToInt()}%" }, onValueChange = onInlineFontScaleChange ?: onFontScaleChange, colors = panelColors, resetValue = 1f,
+                                onValuePreview = previewFontScale.takeIf { onInlineFontScaleChange == null })
+                            onFullscreenFontScaleChange?.let { change ->
+                                DanmakuSliderItem("全屏字体大小", fullscreenFontScale, 0.5f..2.5f, displayValue = { "${(it * 100).roundToInt()}%" }, onValueChange = change, colors = panelColors, resetValue = 1f)
+                            }
                         }
                         DanmakuSliderItem("滚动弹幕时长", scrollDurationSeconds, 1f..50f, displayValue = { "$it 秒" }, onValueChange = onScrollDurationSecondsChange, colors = panelColors, resetValue = 7f, steps = 48, onValuePreview = onSliderPreview?.let { preview -> { next -> preview(DanmakuSliderParameter.SCROLL_DURATION, next) } })
                         DanmakuSliderItem("静态弹幕时长", staticDurationSeconds, 1f..50f, displayValue = { "$it 秒" }, onValueChange = onStaticDurationSecondsChange, colors = panelColors, resetValue = 4f, steps = 48, onValuePreview = onSliderPreview?.let { preview -> { next -> preview(DanmakuSliderParameter.STATIC_DURATION, next) } })
@@ -527,7 +536,7 @@ fun DanmakuSettingsPanel(
                             )
                         ) {
                             DanmakuSliderItem(
-                                label = if (isFullscreenStyle) "字体" else "字体大小",
+                                label = if (isFullscreenStyle) "字体" else fontScaleLabel,
                                 value = fontScale,
                                 valueRange = 0.3f..2f,
                                 displayValue = { "${(it * 100).toInt()}%" },

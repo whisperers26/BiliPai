@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.video.ui.section
 
 import android.content.Context
+import com.android.purebilibili.core.store.DanmakuFontScaleSlot
 import com.android.purebilibili.core.store.DanmakuSettingsScope
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.feature.video.danmaku.DanmakuManager
@@ -13,7 +14,7 @@ internal fun VideoPlayerOverlayActions.withPlayerDanmakuSettingsCallbacks(
     danmakuManager: DanmakuManager,
     danmakuEnabled: Boolean,
     activeDanmakuScope: DanmakuSettingsScope,
-    danmakuFontScaleScope: DanmakuSettingsScope,
+    danmakuFontScaleSlot: DanmakuFontScaleSlot,
     launchSettingsWrite: (suspend () -> Unit) -> Unit,
 ): VideoPlayerOverlayActions = copy(
     onDanmakuToggle = {
@@ -51,7 +52,7 @@ internal fun VideoPlayerOverlayActions.withPlayerDanmakuSettingsCallbacks(
             SettingsManager.setDanmakuFontScale(
                 context,
                 value,
-                danmakuFontScaleScope
+                danmakuFontScaleSlot
             )
         }
     },

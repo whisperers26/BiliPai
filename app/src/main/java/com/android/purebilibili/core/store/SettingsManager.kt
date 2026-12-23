@@ -1029,6 +1029,24 @@ internal fun resolveDanmakuSettingsScope(isLandscape: Boolean): DanmakuSettingsS
     return if (isLandscape) DanmakuSettingsScope.LANDSCAPE else DanmakuSettingsScope.PORTRAIT
 }
 
+/** Where a danmaku font scale is stored; every other danmaku setting follows [DanmakuSettingsScope]. */
+enum class DanmakuFontScaleSlot(internal val keyPrefix: String) {
+    INLINE(DanmakuSettingsScope.PORTRAIT.keyPrefix),
+    FULLSCREEN(DanmakuSettingsScope.LANDSCAPE.keyPrefix),
+
+    /** A foldable's inner screen: one size for every view on it, apart from the outer screen's. */
+    INNER_SCREEN("inner_screen"),
+}
+
+internal fun resolveDanmakuFontScaleSlot(
+    scope: DanmakuSettingsScope,
+    isFoldableInnerScreen: Boolean,
+): DanmakuFontScaleSlot = when {
+    isFoldableInnerScreen -> DanmakuFontScaleSlot.INNER_SCREEN
+    scope == DanmakuSettingsScope.LANDSCAPE -> DanmakuFontScaleSlot.FULLSCREEN
+    else -> DanmakuFontScaleSlot.INLINE
+}
+
 data class DanmakuSettings(
     val enabled: Boolean = true,
     val opacity: Float = DANMAKU_DEFAULT_OPACITY,
@@ -5094,8 +5112,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey(buildScopedDanmakuKeyName(scope, "enabled"))
     private fun keyDanmakuOpacity(scope: DanmakuSettingsScope) =
         floatPreferencesKey(buildScopedDanmakuKeyName(scope, "opacity"))
-    private fun keyDanmakuFontScale(scope: DanmakuSettingsScope) =
-        floatPreferencesKey(buildScopedDanmakuKeyName(scope, "font_scale"))
+    private fun keyDanmakuFontScale(slot: DanmakuFontScaleSlot) =
+        floatPreferencesKey("danmaku_${slot.keyPrefix}_font_scale")
     private fun keyDanmakuSpeed(scope: DanmakuSettingsScope) =
         floatPreferencesKey(buildScopedDanmakuKeyName(scope, "speed"))
     private fun keyDanmakuArea(scope: DanmakuSettingsScope) =
@@ -5132,31 +5150,36 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             ?: defaultValue
     }
 
-    private fun oppositeDanmakuScope(scope: DanmakuSettingsScope): DanmakuSettingsScope =
-        if (scope == DanmakuSettingsScope.PORTRAIT) DanmakuSettingsScope.LANDSCAPE
-        else DanmakuSettingsScope.PORTRAIT
-
-    private fun readDanmakuFontScale(preferences: Preferences, scope: DanmakuSettingsScope): Float =
-        normalizeDanmakuFontScale(
-            preferences[keyDanmakuFontScale(scope)]
-                ?: preferences[keyDanmakuFontScale(oppositeDanmakuScope(scope))]
+    private fun readDanmakuFontScale(preferences: Preferences, slot: DanmakuFontScaleSlot): Float {
+        // Until a slot is set it shows what its players used before the slot existed.
+        val fallback = when (slot) {
+            DanmakuFontScaleSlot.INLINE -> DanmakuFontScaleSlot.FULLSCREEN
+            DanmakuFontScaleSlot.FULLSCREEN -> DanmakuFontScaleSlot.INLINE
+            DanmakuFontScaleSlot.INNER_SCREEN -> return normalizeDanmakuFontScale(
+                preferences[keyDanmakuFontScale(slot)]
+                    ?: readDanmakuFontScale(preferences, DanmakuFontScaleSlot.INLINE)
+            )
+        }
+        return normalizeDanmakuFontScale(
+            preferences[keyDanmakuFontScale(slot)]
+                ?: preferences[keyDanmakuFontScale(fallback)]
                 ?: preferences[KEY_DANMAKU_FONT_SCALE]
                 ?: DEFAULT_DANMAKU_FONT_SCALE
         )
+    }
 
     internal fun updateDanmakuFontScalePreferences(
         preferences: MutablePreferences,
         value: Float,
-        scope: DanmakuSettingsScope,
+        slot: DanmakuFontScaleSlot,
     ) {
-        // Old installs may only have a shared/fullscreen value. Freeze the other
-        // orientation's effective value before changing this one, in the same edit.
-        val oppositeScope = oppositeDanmakuScope(scope)
-        val oppositeKey = keyDanmakuFontScale(oppositeScope)
-        if (preferences[oppositeKey] == null) {
-            preferences[oppositeKey] = readDanmakuFontScale(preferences, oppositeScope)
-        }
-        preferences[keyDanmakuFontScale(scope)] = normalizeDanmakuFontScale(value)
+        // A slot that was never set borrows another one's value. Freeze what the others show now
+        // before changing this one, in the same edit, so a change never reaches another slot.
+        DanmakuFontScaleSlot.entries
+            .filter { it != slot && preferences[keyDanmakuFontScale(it)] == null }
+            .associateWith { readDanmakuFontScale(preferences, it) }
+            .forEach { (other, shown) -> preferences[keyDanmakuFontScale(other)] = shown }
+        preferences[keyDanmakuFontScale(slot)] = normalizeDanmakuFontScale(value)
     }
 
     private fun keyDanmakuStaticDurationSeconds(scope: DanmakuSettingsScope) =
@@ -5199,7 +5222,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     internal fun mapDanmakuSettingsFromPreferences(
         preferences: Preferences,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
+        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT,
+        fontScaleSlot: DanmakuFontScaleSlot = resolveDanmakuFontScaleSlot(scope, isFoldableInnerScreen = false),
     ): DanmakuSettings {
         val blockRulesRaw = readScopedDanmakuPreference(
             preferences = preferences,
@@ -5223,7 +5247,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     defaultValue = DEFAULT_DANMAKU_OPACITY
                 )
             ),
-            fontScale = readDanmakuFontScale(preferences, scope),
+            fontScale = readDanmakuFontScale(preferences, fontScaleSlot),
             speed = readScopedDanmakuPreference(
                 preferences = preferences,
                 scopeKey = keyDanmakuSpeed(scope),
@@ -5376,12 +5400,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         )
     }
 
+    /** Pass [fontScaleSlot] wherever the font scale is used, or a foldable's inner screen shows the outer size. */
     fun getDanmakuSettings(
         context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
+        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT,
+        fontScaleSlot: DanmakuFontScaleSlot = resolveDanmakuFontScaleSlot(scope, isFoldableInnerScreen = false),
     ): Flow<DanmakuSettings> {
         return context.settingsDataStore.data
-            .map { preferences -> mapDanmakuSettingsFromPreferences(preferences, scope) }
+            .map { preferences -> mapDanmakuSettingsFromPreferences(preferences, scope, fontScaleSlot) }
             .distinctUntilChanged()
     }
     
@@ -5436,22 +5462,13 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         }
     }
     
-    // --- 弹幕字体大小 (0.3 ~ 2.0, 默认 1.0) ---
-    fun getDanmakuFontScale(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Float> = context.settingsDataStore.data
-        .map { preferences ->
-            readDanmakuFontScale(preferences, scope)
-        }
+    // --- 弹幕字体大小 (0.5 ~ 2.5, 默认 1.0) ---
+    fun getDanmakuFontScale(context: Context, slot: DanmakuFontScaleSlot): Flow<Float> =
+        context.settingsDataStore.data.map { preferences -> readDanmakuFontScale(preferences, slot) }
 
-    suspend fun setDanmakuFontScale(
-        context: Context,
-        value: Float,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
+    suspend fun setDanmakuFontScale(context: Context, value: Float, slot: DanmakuFontScaleSlot) {
         context.settingsDataStore.edit { preferences ->
-            updateDanmakuFontScalePreferences(preferences, value, scope)
+            updateDanmakuFontScalePreferences(preferences, value, slot)
         }
     }
     

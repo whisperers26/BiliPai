@@ -484,20 +484,6 @@ class VideoPlayerSectionPolicyTest {
     }
 
     @Test
-    fun `keeping the inline danmaku size shares only the font scale scope`() {
-        listOf(DanmakuSettingsScope.PORTRAIT, DanmakuSettingsScope.LANDSCAPE).forEach { active ->
-            assertEquals(
-                DanmakuSettingsScope.PORTRAIT,
-                resolveDanmakuFontScaleScope(activeScope = active, keepInlineDanmakuSize = true),
-            )
-            assertEquals(
-                active,
-                resolveDanmakuFontScaleScope(activeScope = active, keepInlineDanmakuSize = false),
-            )
-        }
-    }
-
-    @Test
     fun danmakuSettingsScope_usesFullscreenFontProfileForBothFullscreenRoutes() {
         assertEquals(
             com.android.purebilibili.core.store.DanmakuSettingsScope.LANDSCAPE,

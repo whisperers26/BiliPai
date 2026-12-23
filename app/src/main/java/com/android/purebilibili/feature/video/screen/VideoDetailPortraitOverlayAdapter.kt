@@ -43,7 +43,6 @@ internal fun VideoDetailPortraitOverlayAdapter(
     isPortraitFullscreen: Boolean,
     /** 系统小窗：竖屏流只保留播放面，装饰层（标题 / 互动 / 进度）全部让位给系统 PiP。 */
     isInPipMode: Boolean = false,
-    keepInlineDanmakuSize: Boolean = false,
     useOfficialInlinePortraitDetailExperience: Boolean,
     isLandscape: Boolean,
     shouldAnimatePortraitPager: Boolean,
@@ -166,7 +165,6 @@ internal fun VideoDetailPortraitOverlayAdapter(
                 recommendations = portraitRecommendations,
                 onlyVerticalRecommendations = portraitOnlyVerticalRecommendations,
                 isInPipMode = isInPipMode,
-                keepInlineDanmakuSize = keepInlineDanmakuSize,
                 onBack = onBack,
                 onHomeClick = onHomeClick,
                 onVideoChange = onVideoChange,
