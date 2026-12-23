@@ -218,13 +218,17 @@ internal fun LinkedBottomDock(
         )
         val isImeShowingNow = rememberImeShowingReader()
         var searchFieldFocused by remember { mutableStateOf(false) }
-        BackHandler(enabled = backEnabled) {
-            val imeShowing = isImeShowingNow(searchFieldFocused)
-            focusManager.clearFocus()
-            keyboardController?.hide()
-            // The keyboard's own hide key can arrive as back: keep the search field and its query.
-            if (imeShowing) return@BackHandler
-            updatePhase(resolveLinkedDockPhaseOnSearchDismiss(hasAudio, phaseBeforeSearch))
+        // Registered only while search is open: the newest handler wins, so this one has to be added
+        // after the ones that return to the home tab or leave the live category.
+        if (backEnabled) {
+            BackHandler {
+                val imeShowing = isImeShowingNow(searchFieldFocused)
+                focusManager.clearFocus()
+                keyboardController?.hide()
+                // The keyboard's own hide key can arrive as back: keep the search field and its query.
+                if (imeShowing) return@BackHandler
+                updatePhase(resolveLinkedDockPhaseOnSearchDismiss(hasAudio, phaseBeforeSearch))
+            }
         }
         val reduceMotion = rememberSystemReduceMotion() ||
             !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
