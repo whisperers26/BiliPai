@@ -3126,12 +3126,24 @@ private fun VideoPlayerSectionContent(
             )
         }
 
-        val danmakuSettings by com.android.purebilibili.core.store.SettingsManager
+        val scopedDanmakuSettings by com.android.purebilibili.core.store.SettingsManager
             .getDanmakuSettings(context, activeDanmakuScope)
             .collectAsStateWithLifecycle(
                 initialValue = com.android.purebilibili.core.store.DanmakuSettings(),
                 lifecycle = lifecycleOwner.lifecycle
             )
+        val danmakuFontScaleScope = resolveDanmakuFontScaleScope(activeDanmakuScope, keepInlineDanmakuSize)
+        val sharedDanmakuFontScale by remember(context, danmakuFontScaleScope) {
+            com.android.purebilibili.core.store.SettingsManager.getDanmakuFontScale(context, danmakuFontScaleScope)
+        }.collectAsStateWithLifecycle(
+            initialValue = scopedDanmakuSettings.fontScale,
+            lifecycle = lifecycleOwner.lifecycle
+        )
+        val danmakuSettings = if (keepInlineDanmakuSize) {
+            scopedDanmakuSettings.copy(fontScale = sharedDanmakuFontScale)
+        } else {
+            scopedDanmakuSettings
+        }
         val danmakuEnabled = danmakuSettings.enabled
         com.android.purebilibili.core.ui.performance.VideoSurfaceFrameRateVoteEffect(
             player = playerState.player,
@@ -5550,6 +5562,7 @@ private fun VideoPlayerSectionContent(
                     danmakuFullscreenPanelWidthMode = danmakuFullscreenPanelWidthMode,
                     portraitDanmakuDisplayAreaMode = portraitDanmakuDisplayAreaMode,
                     danmakuSettingsScope = activeDanmakuScope,
+                    keepInlineDanmakuSize = keepInlineDanmakuSize,
                     showDanmakuSyncSection = isLoggedIn,
                     danmakuCloudSyncEnabled = danmakuCloudSyncEnabled,
                     danmakuSyncUiState = danmakuCloudSyncUiState,
@@ -5839,6 +5852,7 @@ private fun VideoPlayerSectionContent(
                     danmakuManager = danmakuManager,
                     danmakuEnabled = danmakuEnabled,
                     activeDanmakuScope = activeDanmakuScope,
+                    danmakuFontScaleScope = danmakuFontScaleScope,
                     cloudSyncSettings = buildDanmakuCloudSyncSettings(),
                     launchSettingsWrite = { write ->
                         scope.launch { write() }

@@ -2134,8 +2134,12 @@ private fun VideoPlayerOverlayContent(
                     onInlineFontScaleChange = { value ->
                         scope.launch { SettingsManager.setDanmakuFontScale(context, value, DanmakuSettingsScope.PORTRAIT) }
                     },
-                    onFullscreenFontScaleChange = { value ->
-                        scope.launch { SettingsManager.setDanmakuFontScale(context, value, DanmakuSettingsScope.LANDSCAPE) }
+                    onFullscreenFontScaleChange = if (state.keepInlineDanmakuSize) {
+                        null
+                    } else {
+                        { value ->
+                            scope.launch { SettingsManager.setDanmakuFontScale(context, value, DanmakuSettingsScope.LANDSCAPE) }
+                        }
                     },
                     showAdvancedSection = true,
                     fontWeight = danmakuFontWeight,
