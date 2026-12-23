@@ -3283,7 +3283,22 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             } else if (currentSuccess.info.cid > 0L) {
                 currentCid = currentSuccess.info.cid
             }
-            restoreLoadedPlayback(playbackRequest, currentSuccess, isSamePlaybackRequest)
+            if (playbackPreparationAllowed.value) {
+                restoreLoadedPlayback(playbackRequest, currentSuccess, isSamePlaybackRequest)
+            } else {
+                // A page rebuilt on return attaches its new player only when the entry gate opens.
+                // Until then exoPlayer is still the one released when the page was covered.
+                activeLoadJob?.cancel()
+                activeLoadJob = viewModelScope.launch {
+                    playbackPreparationAllowed.first { it }
+                    val loaded = _uiState.value as? VideoPlaybackUiState.Success ?: return@launch
+                    if (loaded.info.bvid == currentSuccess.info.bvid &&
+                        loaded.info.cid == currentSuccess.info.cid
+                    ) {
+                        restoreLoadedPlayback(playbackRequest, loaded, isSamePlaybackRequest)
+                    }
+                }
+            }
             restoreSponsorPlaybackState(currentSuccess)
             return
         }
