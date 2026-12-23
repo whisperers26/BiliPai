@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
+import android.util.DisplayMetrics
 import android.view.Surface
 import androidx.window.layout.WindowMetricsCalculator
 
@@ -37,6 +38,7 @@ data class AppDisplayContext(
     val maximumWindowHeightDp: Int? = null,
     val displayModeWidthPx: Int? = null,
     val displayModeHeightPx: Int? = null,
+    val physicalDisplayShortSideDp: Int? = null,
     val displayRotation: Int? = null,
     val foldableDisplayRole: AppFoldableDisplayRole = AppFoldableDisplayRole.Standard,
     val naturalOrientation: AppDisplayNaturalOrientation = AppDisplayNaturalOrientation.Unknown,
@@ -52,6 +54,18 @@ data class AppDisplayContext(
     val usesInWindowFullscreen: Boolean
         get() = isFoldableCoverWindow &&
             naturalOrientation == AppDisplayNaturalOrientation.Landscape
+
+    /**
+     * On a book-style foldable's large inner screen, whatever part of it the window covers. The
+     * physical screen decides, so split screen, pop-ups and picture-in-picture count as well. A flip
+     * phone's inner screen is phone-sized and is not one. The metrics fallback only guesses covers
+     * and can also match a letterboxed tablet, so it never counts.
+     */
+    val isFoldableInnerScreen: Boolean
+        get() = isKnownFoldableDevice &&
+            detectionBasis != AppFoldableDetectionBasis.WindowMetricsFallback &&
+            physicalDisplayShortSideDp?.let { it >= LARGE_SCREEN_SMALLEST_WIDTH_DP }
+                ?: (foldableDisplayRole == AppFoldableDisplayRole.Inner)
 }
 
 internal data class AppDisplayContextInput(
@@ -63,6 +77,7 @@ internal data class AppDisplayContextInput(
     val displayRotation: Int? = null,
     val displayModeWidthPx: Int? = null,
     val displayModeHeightPx: Int? = null,
+    val physicalDisplayShortSideDp: Int? = null,
     val hasCurrentFoldingFeature: Boolean = false,
     val hasHingeAngleSensor: Boolean = false,
     val isInMultiWindowMode: Boolean = false,
@@ -117,6 +132,7 @@ internal fun resolveAppDisplayContext(input: AppDisplayContextInput): AppDisplay
         maximumWindowHeightDp = input.maximumWindowHeightDp,
         displayModeWidthPx = input.displayModeWidthPx,
         displayModeHeightPx = input.displayModeHeightPx,
+        physicalDisplayShortSideDp = input.physicalDisplayShortSideDp,
         displayRotation = input.displayRotation,
         foldableDisplayRole = role,
         naturalOrientation = resolveDisplayNaturalOrientation(
@@ -187,6 +203,20 @@ internal fun isLandscapeNaturalDisplay(
     displayModeHeightPx = displayModeHeightPx,
 ) == AppDisplayNaturalOrientation.Landscape
 
+/**
+ * The physical screen's short side in dp. Some covers report the inner screen as their maximum
+ * window, so the smaller of both sources counts. A larger system screen zoom raises [density] and a
+ * lower screen resolution reduces it together with the pixels; neither may make a large screen look
+ * like a phone, hence the lower of the current and the [defaultDensity].
+ */
+internal fun resolvePhysicalDisplayShortSideDp(
+    maximumWindowShortSidePx: Int?,
+    displayModeShortSidePx: Int?,
+    density: Float,
+    defaultDensity: Float,
+): Int? = listOfNotNull(maximumWindowShortSidePx, displayModeShortSidePx).minOrNull()
+    ?.let { (it / minOf(density, defaultDensity)).toInt() }
+
 @Suppress("DEPRECATION")
 internal fun Activity.resolveAppDisplayContext(
     configuration: Configuration = resources.configuration,
@@ -213,6 +243,12 @@ internal fun Activity.resolveAppDisplayContext(
             displayRotation = currentDisplay?.rotation,
             displayModeWidthPx = displayMode?.physicalWidth,
             displayModeHeightPx = displayMode?.physicalHeight,
+            physicalDisplayShortSideDp = resolvePhysicalDisplayShortSideDp(
+                maximumWindowShortSidePx = maximumBounds?.let { minOf(it.width(), it.height()) },
+                displayModeShortSidePx = displayMode?.let { minOf(it.physicalWidth, it.physicalHeight) },
+                density = density,
+                defaultDensity = DisplayMetrics.DENSITY_DEVICE_STABLE / 160f,
+            ),
             hasCurrentFoldingFeature = hasCurrentFoldingFeature,
             hasHingeAngleSensor = hasHingeAngleSensor,
             isInMultiWindowMode = isInMultiWindowMode,

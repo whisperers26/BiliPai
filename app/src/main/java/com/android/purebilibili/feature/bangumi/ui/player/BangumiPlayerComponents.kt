@@ -139,8 +139,6 @@ fun BangumiPlayerView(
     modifier: Modifier = Modifier,
     features: BangumiPlayerFeatures = BangumiPlayerFeatures(),
     isFullscreen: Boolean = false,
-    /** Fullscreen is no wider than the inline player here, so danmaku keep its text size. */
-    keepInlineDanmakuSize: Boolean = false,
     currentQuality: Int = 0,
     acceptQuality: List<Int> = emptyList(),
     acceptDescription: List<String> = emptyList(),
@@ -879,7 +877,6 @@ fun BangumiPlayerView(
             isVisible = showControls && gestureMode == BangumiGestureMode.None && !features.isInPipMode,
             onToggleVisible = { showControls = !showControls },
             isFullscreen = isFullscreen,
-            keepInlineDanmakuSize = keepInlineDanmakuSize,
             isScreenLocked = isScreenLocked,
             onLockToggle = { isScreenLocked = !isScreenLocked },
             currentQuality = currentQuality,

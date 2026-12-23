@@ -8,6 +8,19 @@ internal enum class LiveDanmakuStyleOption {
     FontWeight, StrokeWidth, LineHeight, ScrollDuration, StaticDuration, SuperChatWidth,
 }
 
+/** 折叠屏内屏只有一个独立字号，普通与全屏共用；其他屏幕分别设置普通和全屏字号。 */
+internal fun liveDanmakuFontScaleSliders(
+    isFullscreen: Boolean,
+    isFoldableInnerScreen: Boolean,
+): Map<LiveDanmakuStyleOption, String> {
+    if (!isFoldableInnerScreen) return mapOf(
+        LiveDanmakuStyleOption.NormalFontScale to "普通字号",
+        LiveDanmakuStyleOption.FullscreenFontScale to "全屏字号",
+    )
+    val shown = if (isFullscreen) LiveDanmakuStyleOption.FullscreenFontScale else LiveDanmakuStyleOption.NormalFontScale
+    return mapOf(shown to "内屏字号")
+}
+
 /** 字号随全屏状态选择，其他样式保留窗口方向对应的存量设置。 */
 internal fun resolveLiveDanmakuSettings(
     isLandscape: Boolean,

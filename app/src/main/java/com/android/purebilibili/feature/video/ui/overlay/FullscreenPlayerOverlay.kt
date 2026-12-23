@@ -5,6 +5,7 @@ import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 
+import com.android.purebilibili.feature.video.danmaku.currentDanmakuFontScaleSlot
 import com.android.purebilibili.feature.video.danmaku.rememberDanmakuManager
 import com.android.purebilibili.feature.video.danmaku.configureAsPassiveDanmakuOverlay
 import com.android.purebilibili.feature.video.playback.policy.shouldHoldPlaybackTransitionPosition
@@ -288,11 +289,10 @@ fun FullscreenPlayerOverlay(
     val danmakuManager = rememberDanmakuManager(miniPlayerManager.currentBvid ?: player ?: miniPlayerManager)
 
     val danmakuScope = com.android.purebilibili.core.store.DanmakuSettingsScope.LANDSCAPE
-    val danmakuSettings by SettingsManager
-        .getDanmakuSettings(context, danmakuScope)
-        .collectAsStateWithLifecycle(initialValue = DanmakuSettings(),
-            context = kotlin.coroutines.EmptyCoroutineContext
-        )
+    val danmakuFontScaleSlot = currentDanmakuFontScaleSlot(danmakuScope)
+    val danmakuSettings by remember(context, danmakuFontScaleSlot) {
+        SettingsManager.getDanmakuSettings(context, danmakuScope, danmakuFontScaleSlot)
+    }.collectAsStateWithLifecycle(initialValue = DanmakuSettings())
     val danmakuEnabled = danmakuSettings.enabled
 
     DisposableEffect(player) {
@@ -1486,7 +1486,7 @@ fun FullscreenPlayerOverlay(
                 onFontScaleChange = {
                     localFontScale = it
                     danmakuManager.fontScale = it
-                    scope.launch { SettingsManager.setDanmakuFontScale(context, it, danmakuScope) }
+                    scope.launch { SettingsManager.setDanmakuFontScale(context, it, danmakuFontScaleSlot) }
                 },
                 onFontWeightChange = {
                     localFontWeight = it

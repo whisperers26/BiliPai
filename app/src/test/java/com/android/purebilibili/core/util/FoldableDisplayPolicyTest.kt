@@ -173,6 +173,88 @@ class FoldableDisplayPolicyTest {
         )
     }
 
+    @Test
+    fun `inner screen is recognised in every window on it`() {
+        // Galaxy Z Fold inner screen, 1968 x 2184 px at density 2.625.
+        assertTrue(fold(749, 832, onInner = true).isFoldableInnerScreen)
+        assertTrue(fold(832, 749, onInner = true).isFoldableInnerScreen)
+        assertTrue(fold(749, 832, onInner = true, foldingFeature = true).isFoldableInnerScreen)
+        // Split screen, then picture-in-picture, then a pop-up that is not reported as multi-window.
+        assertTrue(fold(374, 832, onInner = true, multiWindow = true).isFoldableInnerScreen)
+        assertTrue(fold(280, 158, onInner = true, multiWindow = true).isFoldableInnerScreen)
+        assertTrue(fold(360, 640, onInner = true).isFoldableInnerScreen)
+    }
+
+    @Test
+    fun `cover is never taken for the inner screen`() {
+        assertFalse(fold(356, 832, onInner = false).isFoldableInnerScreen)
+        assertFalse(fold(832, 356, onInner = false).isFoldableInnerScreen)
+        assertFalse(fold(356, 400, onInner = false, multiWindow = true).isFoldableInnerScreen)
+        assertFalse(fold(280, 158, onInner = false, multiWindow = true).isFoldableInnerScreen)
+        // A fold feature left over from the inner screen just after closing.
+        assertFalse(fold(356, 832, onInner = false, foldingFeature = true).isFoldableInnerScreen)
+    }
+
+    @Test
+    fun `physical short side survives screen zoom and a lower resolution`() {
+        fun inner(px: Int, density: Float) = resolvePhysicalDisplayShortSideDp(px, px, density, defaultDensity = 2.625f)
+        assertEquals(749, inner(1968, 2.625f))
+        // 540 dpi zoom: the window itself is only 583 dp wide.
+        assertEquals(749, inner(1968, 3.375f))
+        // Three quarters of the resolution, with the density reduced to match.
+        assertEquals(749, inner(1476, 1.96875f))
+        // A cover that reports the inner screen as its maximum window, also with the smallest zoom.
+        assertEquals(356, resolvePhysicalDisplayShortSideDp(1968, 936, 2.625f, 2.625f))
+        assertEquals(419, resolvePhysicalDisplayShortSideDp(1968, 936, 2.23f, 2.625f))
+        assertEquals(null, resolvePhysicalDisplayShortSideDp(null, null, 2.625f, 2.625f))
+    }
+
+    @Test
+    fun `only a book-style foldable has a separate inner screen`() {
+        fun context(shortSideDp: Int, hinge: Boolean) = resolveAppDisplayContext(
+            AppDisplayContextInput(
+                currentWindowWidthDp = shortSideDp,
+                currentWindowHeightDp = 1000,
+                physicalDisplayShortSideDp = shortSideDp,
+                hasHingeAngleSensor = hinge,
+                hasCurrentFoldingFeature = hinge,
+            )
+        )
+        // A flip phone's inner screen, a normal phone and a tablet.
+        assertFalse(context(411, hinge = true).isFoldableInnerScreen)
+        assertFalse(context(411, hinge = false).isFoldableInnerScreen)
+        assertFalse(context(800, hinge = false).isFoldableInnerScreen)
+
+        val letterboxedTablet = resolveAppDisplayContext(
+            AppDisplayContextInput(
+                currentWindowWidthDp = 500,
+                currentWindowHeightDp = 800,
+                maximumWindowWidthDp = 1280,
+                maximumWindowHeightDp = 800,
+                physicalDisplayShortSideDp = 800,
+            )
+        )
+        assertEquals(AppFoldableDetectionBasis.WindowMetricsFallback, letterboxedTablet.detectionBasis)
+        assertFalse(letterboxedTablet.isFoldableInnerScreen)
+    }
+
+    private fun fold(
+        currentWidthDp: Int,
+        currentHeightDp: Int,
+        onInner: Boolean,
+        multiWindow: Boolean = false,
+        foldingFeature: Boolean = false,
+    ): AppDisplayContext = resolveAppDisplayContext(
+        AppDisplayContextInput(
+            currentWindowWidthDp = currentWidthDp,
+            currentWindowHeightDp = currentHeightDp,
+            physicalDisplayShortSideDp = if (onInner) 749 else 356,
+            hasCurrentFoldingFeature = foldingFeature,
+            hasHingeAngleSensor = true,
+            isInMultiWindowMode = multiWindow,
+        )
+    )
+
     private fun puraCover(
         currentWidthDp: Int,
         currentHeightDp: Int,

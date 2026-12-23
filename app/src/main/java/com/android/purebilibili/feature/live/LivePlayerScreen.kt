@@ -113,6 +113,7 @@ import com.android.purebilibili.feature.live.components.LiveEmoticonPanel
 import com.android.purebilibili.feature.live.components.LivePlayerControls
 import com.android.purebilibili.feature.live.components.LiveReportDialog
 import com.android.purebilibili.feature.live.components.LiveSendDanmakuSheet
+import com.android.purebilibili.feature.video.danmaku.currentDanmakuFontScaleSlot
 import com.android.purebilibili.feature.live.components.LiveStreamSourceSheet
 import com.android.purebilibili.feature.live.components.LiveSuperChatSection
 import com.android.purebilibili.feature.live.components.LiveVotePanel
@@ -344,16 +345,19 @@ private fun LiveRoomScreen(
         resolveLiveDanmakuSettingsScope(liveLayoutMode)
     }
     val liveDanmakuUsesFullscreenProfile = liveDanmakuSettingsScope == DanmakuSettingsScope.LANDSCAPE
-    val normalDanmakuSettings by SettingsManager
-        .getDanmakuSettings(context, DanmakuSettingsScope.PORTRAIT)
-        .collectAsStateWithLifecycle(initialValue = DanmakuSettings())
-    val fullscreenDanmakuSettings by SettingsManager
-        .getDanmakuSettings(context, DanmakuSettingsScope.LANDSCAPE)
-        .collectAsStateWithLifecycle(initialValue = DanmakuSettings())
-    val pendingLiveDanmakuStyles = remember(roomId, siteId, liveDanmakuSettingsScope, isFullscreen) {
+    // On a foldable's inner screen both are the same slot.
+    val normalFontScaleSlot = currentDanmakuFontScaleSlot(DanmakuSettingsScope.PORTRAIT)
+    val fullscreenFontScaleSlot = currentDanmakuFontScaleSlot(DanmakuSettingsScope.LANDSCAPE)
+    val normalDanmakuSettings by remember(context, normalFontScaleSlot) {
+        SettingsManager.getDanmakuSettings(context, DanmakuSettingsScope.PORTRAIT, normalFontScaleSlot)
+    }.collectAsStateWithLifecycle(initialValue = DanmakuSettings())
+    val fullscreenDanmakuSettings by remember(context, fullscreenFontScaleSlot) {
+        SettingsManager.getDanmakuSettings(context, DanmakuSettingsScope.LANDSCAPE, fullscreenFontScaleSlot)
+    }.collectAsStateWithLifecycle(initialValue = DanmakuSettings())
+    val pendingLiveDanmakuStyles = remember(roomId, siteId, liveDanmakuSettingsScope, isFullscreen, normalFontScaleSlot) {
         mutableStateMapOf<LiveDanmakuStyleOption, Float>()
     }
-    val draggingLiveDanmakuStyles = remember(roomId, siteId, liveDanmakuSettingsScope, isFullscreen, showDanmakuSettingsDialog) {
+    val draggingLiveDanmakuStyles = remember(roomId, siteId, liveDanmakuSettingsScope, isFullscreen, normalFontScaleSlot, showDanmakuSettingsDialog) {
         mutableStateMapOf<LiveDanmakuStyleOption, Float>()
     }
     // 已提交值保留至存储回流，关闭面板仅丢弃未提交的拖动预览。
@@ -1508,6 +1512,7 @@ private fun LiveRoomScreen(
     if (showDanmakuSettingsDialog) {
         LiveDanmakuSettingsDialog(
             isFullscreen = isFullscreen,
+            fontScaleSliders = liveDanmakuFontScaleSliders(isFullscreen, displayContext.isFoldableInnerScreen),
             source = liveDanmakuSettingsSource,
             danmakuEnabled = successState?.isDanmakuEnabled ?: true,
             displayArea = liveDanmakuDisplayArea,
@@ -1548,8 +1553,8 @@ private fun LiveRoomScreen(
                     try {
                         liveDanmakuWriteMutex.withLock {
                             when (option) {
-                                LiveDanmakuStyleOption.NormalFontScale -> SettingsManager.setDanmakuFontScale(context, value, DanmakuSettingsScope.PORTRAIT)
-                                LiveDanmakuStyleOption.FullscreenFontScale -> SettingsManager.setDanmakuFontScale(context, value, DanmakuSettingsScope.LANDSCAPE)
+                                LiveDanmakuStyleOption.NormalFontScale -> SettingsManager.setDanmakuFontScale(context, value, normalFontScaleSlot)
+                                LiveDanmakuStyleOption.FullscreenFontScale -> SettingsManager.setDanmakuFontScale(context, value, fullscreenFontScaleSlot)
                                 LiveDanmakuStyleOption.Opacity -> SettingsManager.setDanmakuOpacity(context, value, liveDanmakuSettingsScope)
                                 LiveDanmakuStyleOption.Speed -> SettingsManager.setDanmakuSpeed(context, value, liveDanmakuSettingsScope)
                                 LiveDanmakuStyleOption.FontWeight -> SettingsManager.setDanmakuFontWeight(context, value.roundToInt(), liveDanmakuSettingsScope)
@@ -1981,6 +1986,7 @@ private fun LivePrimaryInteractionPanel(
 @kotlin.OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun LiveDanmakuSettingsDialog(
     isFullscreen: Boolean,
+    fontScaleSliders: Map<LiveDanmakuStyleOption, String>,
     source: com.android.purebilibili.core.ui.components.AppGlassMenuSource?,
     danmakuEnabled: Boolean,
     displayArea: Float,
@@ -2070,26 +2076,18 @@ private fun LiveDanmakuSettingsDialog(
                             currentArea = displayArea,
                             onAreaSelected = onDisplayAreaSelected
                         )
-                        LiveDanmakuStyleSliderRow(
-                            label = "普通字号",
-                            valueText = { "${(it * 100).roundToInt()}%" },
-                            value = normalFontScale,
-                            valueRange = 0.5f..2.5f,
-                            steps = 199,
-                            defaultValue = DanmakuSettings().fontScale,
-                            onValuePreview = { onStylePreview(LiveDanmakuStyleOption.NormalFontScale, it) },
-                            onValueChangeFinished = { onStyleChanged(LiveDanmakuStyleOption.NormalFontScale, it) }
-                        )
-                        LiveDanmakuStyleSliderRow(
-                            label = "全屏字号",
-                            valueText = { "${(it * 100).roundToInt()}%" },
-                            value = fullscreenFontScale,
-                            valueRange = 0.5f..2.5f,
-                            steps = 199,
-                            defaultValue = DanmakuSettings().fontScale,
-                            onValuePreview = { onStylePreview(LiveDanmakuStyleOption.FullscreenFontScale, it) },
-                            onValueChangeFinished = { onStyleChanged(LiveDanmakuStyleOption.FullscreenFontScale, it) }
-                        )
+                        fontScaleSliders.forEach { (option, label) ->
+                            LiveDanmakuStyleSliderRow(
+                                label = label,
+                                valueText = { "${(it * 100).roundToInt()}%" },
+                                value = if (option == LiveDanmakuStyleOption.FullscreenFontScale) fullscreenFontScale else normalFontScale,
+                                valueRange = 0.5f..2.5f,
+                                steps = 199,
+                                defaultValue = DanmakuSettings().fontScale,
+                                onValuePreview = { onStylePreview(option, it) },
+                                onValueChangeFinished = { onStyleChanged(option, it) }
+                            )
+                        }
                         LiveDanmakuStyleSliderRow(
                             label = "不透明度",
                             valueText = { "${(it * 100).roundToInt()}%" },

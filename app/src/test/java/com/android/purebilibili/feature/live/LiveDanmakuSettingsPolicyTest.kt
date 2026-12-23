@@ -18,6 +18,19 @@ class LiveDanmakuSettingsPolicyTest {
             }
         }
     }
+
+    @Test
+    fun `inner screen offers one size slider bound to the current view`() {
+        for (isFullscreen in listOf(false, true)) {
+            assertEquals(
+                listOf(LiveDanmakuStyleOption.NormalFontScale, LiveDanmakuStyleOption.FullscreenFontScale),
+                liveDanmakuFontScaleSliders(isFullscreen, isFoldableInnerScreen = false).keys.toList(),
+            )
+        }
+        assertEquals(setOf(LiveDanmakuStyleOption.NormalFontScale), liveDanmakuFontScaleSliders(false, true).keys)
+        assertEquals(setOf(LiveDanmakuStyleOption.FullscreenFontScale), liveDanmakuFontScaleSliders(true, true).keys)
+    }
+
     @Test
     fun `font previews affect only the selected fullscreen state`() {
         val saved = DanmakuSettings(fontScale = 1.1f, allowColorful = false)

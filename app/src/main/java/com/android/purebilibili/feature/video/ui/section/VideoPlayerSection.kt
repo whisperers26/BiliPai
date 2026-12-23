@@ -24,6 +24,7 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 
 import com.android.purebilibili.feature.video.danmaku.DanmakuManager
+import com.android.purebilibili.feature.video.danmaku.currentDanmakuFontScaleSlot
 import com.android.purebilibili.feature.video.danmaku.rememberDanmakuManager
 import com.android.purebilibili.feature.video.danmaku.filterVisibleCommandDanmakuItems
 import com.android.purebilibili.feature.video.danmaku.configureAsPassiveDanmakuOverlay
@@ -756,7 +757,6 @@ private fun VideoPlayerSectionContent(
     val playerState = state.playerState
     val uiState = state.uiState
     val isFullscreen = state.isFullscreen
-    val keepInlineDanmakuSize = state.keepInlineDanmakuSize
     val isInPipMode = state.isInPipMode
     val contentTopInset = state.contentTopInset
     val transitionEnabled = state.transitionEnabled
@@ -3121,13 +3121,10 @@ private fun VideoPlayerSectionContent(
             )
         }
 
-        val danmakuFontScaleScope = resolveDanmakuFontScaleScope(activeDanmakuScope, keepInlineDanmakuSize)
-        val danmakuSettings by remember(context, activeDanmakuScope, keepInlineDanmakuSize) {
-            com.android.purebilibili.feature.video.danmaku.danmakuSettingsFlow(
-                context,
-                activeDanmakuScope,
-                keepInlineDanmakuSize,
-            )
+        val danmakuFontScaleSlot = currentDanmakuFontScaleSlot(activeDanmakuScope)
+        val danmakuSettings by remember(context, activeDanmakuScope, danmakuFontScaleSlot) {
+            com.android.purebilibili.core.store.SettingsManager
+                .getDanmakuSettings(context, activeDanmakuScope, danmakuFontScaleSlot)
         }.collectAsStateWithLifecycle(
             initialValue = com.android.purebilibili.core.store.DanmakuSettings(),
             lifecycle = lifecycleOwner.lifecycle
@@ -5445,7 +5442,6 @@ private fun VideoPlayerSectionContent(
                     danmakuFullscreenPanelWidthMode = danmakuFullscreenPanelWidthMode,
                     portraitDanmakuDisplayAreaMode = portraitDanmakuDisplayAreaMode,
                     danmakuSettingsScope = activeDanmakuScope,
-                    keepInlineDanmakuSize = keepInlineDanmakuSize,
                     //  视频比例调节
 
                     currentAspectRatio = currentAspectRatio,
@@ -5732,7 +5728,7 @@ private fun VideoPlayerSectionContent(
                     danmakuManager = danmakuManager,
                     danmakuEnabled = danmakuEnabled,
                     activeDanmakuScope = activeDanmakuScope,
-                    danmakuFontScaleScope = danmakuFontScaleScope,
+                    danmakuFontScaleSlot = danmakuFontScaleSlot,
                     launchSettingsWrite = { write ->
                         scope.launch { write() }
                         Unit

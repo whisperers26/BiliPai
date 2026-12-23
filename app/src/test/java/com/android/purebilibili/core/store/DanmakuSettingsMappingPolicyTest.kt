@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.store
 
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -261,36 +262,63 @@ class DanmakuSettingsMappingPolicyTest {
     }
 
     @Test
-    fun firstFontScaleEditPreservesTheOtherOrientationForEveryLegacySource() {
-        for (editedScope in DanmakuSettingsScope.entries) {
-            for (legacyKey in listOf(
-                "danmaku_font_scale",
-                "danmaku_portrait_font_scale",
-                "danmaku_landscape_font_scale",
-            )) {
-                val prefs = mutablePreferencesOf(floatPreferencesKey(legacyKey) to 1.4f)
-                SettingsManager.updateDanmakuFontScalePreferences(prefs, 0.8f, editedScope)
-                val otherScope = if (editedScope == portraitScope) landscapeScope else portraitScope
-                assertEquals(0.8f, mapDanmakuSettingsFromPreferences(prefs, editedScope).fontScale)
-                assertEquals(1.4f, mapDanmakuSettingsFromPreferences(prefs, otherScope).fontScale)
-                SettingsManager.updateDanmakuFontScalePreferences(prefs, 1.7f, otherScope)
-                assertEquals(0.8f, mapDanmakuSettingsFromPreferences(prefs, editedScope).fontScale)
-                assertEquals(1.7f, mapDanmakuSettingsFromPreferences(prefs, otherScope).fontScale)
+    fun fontScaleSlot_isSharedByEveryViewOnTheInnerScreenOnly() {
+        assertEquals(DanmakuFontScaleSlot.INLINE, resolveDanmakuFontScaleSlot(portraitScope, isFoldableInnerScreen = false))
+        assertEquals(DanmakuFontScaleSlot.FULLSCREEN, resolveDanmakuFontScaleSlot(landscapeScope, isFoldableInnerScreen = false))
+        DanmakuSettingsScope.entries.forEach { scope ->
+            assertEquals(DanmakuFontScaleSlot.INNER_SCREEN, resolveDanmakuFontScaleSlot(scope, isFoldableInnerScreen = true))
+        }
+    }
+
+    @Test
+    fun fontScaleEdit_neverReachesAnotherSlotWhateverWasStoredBefore() {
+        val storedBefore = listOf(null, "danmaku_font_scale", "danmaku_portrait_font_scale", "danmaku_landscape_font_scale", "danmaku_inner_screen_font_scale")
+        for (key in storedBefore) for (edited in DanmakuFontScaleSlot.entries) {
+            val prefs = mutablePreferencesOf()
+            if (key != null) prefs[floatPreferencesKey(key)] = 1.4f
+            val expected = DanmakuFontScaleSlot.entries.associateWith { fontScale(prefs, it) }.toMutableMap()
+            // Edit the chosen slot first, then every other one: each edit may change its own slot only.
+            (listOf(edited) + (DanmakuFontScaleSlot.entries - edited)).forEachIndexed { index, slot ->
+                val value = 0.6f + index * 0.2f
+                SettingsManager.updateDanmakuFontScalePreferences(prefs, value, slot)
+                expected[slot] = value
+                assertEquals(expected, DanmakuFontScaleSlot.entries.associateWith { fontScale(prefs, it) }, "stored=$key edited=$slot")
             }
         }
     }
 
     @Test
-    fun firstFontScaleEditKeepsDefaultForUntouchedOrientationAndClampsEditedValue() {
-        for (editedScope in DanmakuSettingsScope.entries) {
+    fun innerScreenStartsFromTheInlineSizeAndEveryUnsetSlotIsFullSize() {
+        val empty = mutablePreferencesOf()
+        DanmakuFontScaleSlot.entries.forEach { assertEquals(1f, fontScale(empty, it)) }
+        val outerSizes = mutablePreferencesOf(
+            floatPreferencesKey("danmaku_portrait_font_scale") to 0.9f,
+            floatPreferencesKey("danmaku_landscape_font_scale") to 1.6f,
+        )
+        assertEquals(0.9f, fontScale(outerSizes, DanmakuFontScaleSlot.INNER_SCREEN))
+    }
+
+    @Test
+    fun fontScaleSlot_leavesEveryOtherSettingToTheScope() {
+        val prefs = mutablePreferencesOf(
+            floatPreferencesKey("danmaku_portrait_opacity") to 0.55f,
+            floatPreferencesKey("danmaku_landscape_opacity") to 0.72f,
+            floatPreferencesKey("danmaku_inner_screen_font_scale") to 1.8f,
+        )
+        val outer = mapDanmakuSettingsFromPreferences(prefs, landscapeScope)
+        val inner = SettingsManager.mapDanmakuSettingsFromPreferences(prefs, landscapeScope, DanmakuFontScaleSlot.INNER_SCREEN)
+        assertEquals(1f, outer.fontScale)
+        assertEquals(outer.copy(fontScale = 1.8f), inner)
+    }
+
+    @Test
+    fun fontScaleEdit_clampsTheEditedValue() {
+        DanmakuFontScaleSlot.entries.forEach { slot ->
             val prefs = mutablePreferencesOf()
-            val otherScope = if (editedScope == portraitScope) landscapeScope else portraitScope
-            SettingsManager.updateDanmakuFontScalePreferences(prefs, 5f, editedScope)
-            assertEquals(2.5f, mapDanmakuSettingsFromPreferences(prefs, editedScope).fontScale)
-            assertEquals(1f, mapDanmakuSettingsFromPreferences(prefs, otherScope).fontScale)
-            SettingsManager.updateDanmakuFontScalePreferences(prefs, Float.NaN, editedScope)
-            assertEquals(1f, mapDanmakuSettingsFromPreferences(prefs, editedScope).fontScale)
-            assertEquals(1f, mapDanmakuSettingsFromPreferences(prefs, otherScope).fontScale)
+            SettingsManager.updateDanmakuFontScalePreferences(prefs, 5f, slot)
+            assertEquals(2.5f, fontScale(prefs, slot))
+            SettingsManager.updateDanmakuFontScalePreferences(prefs, Float.NaN, slot)
+            assertEquals(1f, fontScale(prefs, slot))
         }
     }
 
@@ -315,6 +343,9 @@ class DanmakuSettingsMappingPolicyTest {
         assertEquals(0.75f, portrait.displayArea)
         assertEquals(0.75f, landscape.displayArea)
     }
+
+    private fun fontScale(preferences: Preferences, slot: DanmakuFontScaleSlot): Float =
+        SettingsManager.mapDanmakuSettingsFromPreferences(preferences, fontScaleSlot = slot).fontScale
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> propertyValue(instance: Any, name: String): T {

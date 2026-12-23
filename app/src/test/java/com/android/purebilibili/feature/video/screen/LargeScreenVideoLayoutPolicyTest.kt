@@ -361,35 +361,6 @@ class LargeScreenVideoLayoutPolicyTest {
     }
 
     @Test
-    fun danmakuKeepTheInlineSizeOnlyWhereFullscreenIsNoWiderThanTheInlinePlayer() {
-        fun keeps(width: Float, height: Float, large: Boolean = true, split: Boolean = false) =
-            shouldKeepInlineDanmakuSizeInFullscreen(
-                useLargeScreenVideoLayout = large,
-                isSplitAroundHinge = split,
-                windowWidthDp = width,
-                windowHeightDp = height,
-            )
-        // Unfolded inner screen in both rotations: the inline player spans the window.
-        listOf(750f to 832f, 832f to 750f).forEach { (width, height) ->
-            assertTrue(keeps(width, height))
-            assertEquals(
-                width,
-                resolveLargeScreenVideoMetrics(width, height, isVerticalVideo = false).playerWidthDp,
-                0f,
-            )
-        }
-        assertFalse(keeps(750f, 832f, split = true))
-        assertFalse(keeps(750f, 832f, large = false))
-        // Near-square upright, but fullscreen turns these on their side and the video gets wider.
-        assertFalse(keeps(690f, 829f))
-        assertFalse(keeps(768f, 1024f))
-        // Landscape tablets put the player in a narrower column; phones rotate into a wider window.
-        assertFalse(keeps(1280f, 800f))
-        assertFalse(keeps(411f, 915f, large = false))
-        assertFalse(keeps(915f, 411f))
-    }
-
-    @Test
     fun galaxyFoldInnerPortrait_playerFillsFullWidthBeforeDetailPanes() {
         // Galaxy Z Fold inner display: 2256 x 2504 px at density 3.0 -> 752 x 835dp.
         val metrics = resolveLargeScreenVideoMetrics(

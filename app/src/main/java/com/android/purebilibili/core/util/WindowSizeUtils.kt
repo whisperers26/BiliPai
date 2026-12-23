@@ -248,9 +248,8 @@ fun rememberAppWindowAdaptiveInfo(
     val activity = remember(context) { context.findHostActivity() }
     val displayContext = remember(
         activity,
-        configuration.screenWidthDp,
-        configuration.screenHeightDp,
-        configuration.orientation,
+        // The whole configuration: a pop-up can keep its size while the phone is folded or unfolded.
+        configuration,
         foldingFeatureInfo,
     ) {
         activity?.resolveAppDisplayContext(

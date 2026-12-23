@@ -6,10 +6,8 @@ import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.appElasticPress
 
 
-import com.android.purebilibili.feature.video.danmaku.danmakuSettingsFlow
+import com.android.purebilibili.feature.video.danmaku.currentDanmakuFontScaleSlot
 import com.android.purebilibili.feature.video.screen.resolvePhoneInlineVideoViewportHeightDp
-import com.android.purebilibili.feature.video.screen.rememberKeepInlineDanmakuSize
-import com.android.purebilibili.feature.video.ui.section.resolveDanmakuFontScaleScope
 import com.android.purebilibili.feature.video.screen.resolveVideoDetailStableStatusBarHeightDp
 import com.android.purebilibili.feature.video.screen.resolveVideoDetailPortraitPlayerTopInsetDp
 import com.android.purebilibili.feature.video.ambient.AmbientPresentation
@@ -443,12 +441,13 @@ fun BangumiPlayerScreen(
         com.android.purebilibili.core.store.resolveDanmakuSettingsScope(isFullscreen)
     }
 
-    val keepInlineDanmakuSize = rememberKeepInlineDanmakuSize()
+    val danmakuFontScaleSlot = currentDanmakuFontScaleSlot(activeDanmakuScope)
 
     // 弹幕开关设置
     val scope = rememberCoroutineScope()  //  用于弹幕开关和设置保存
-    val danmakuSettings by remember(context, activeDanmakuScope, keepInlineDanmakuSize) {
-        danmakuSettingsFlow(context, activeDanmakuScope, keepInlineDanmakuSize)
+    val danmakuSettings by remember(context, activeDanmakuScope, danmakuFontScaleSlot) {
+        com.android.purebilibili.core.store.SettingsManager
+            .getDanmakuSettings(context, activeDanmakuScope, danmakuFontScaleSlot)
     }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.DanmakuSettings())
     val danmakuAllowed = canShowBangumiDanmaku(successState?.seasonDetail?.rights)
     var landscapeCommentVisible by rememberSaveable(seasonId) { mutableStateOf(false) }
@@ -921,7 +920,6 @@ fun BangumiPlayerScreen(
                         BangumiPlayerView(
                             exoPlayer = exoPlayer,
                             danmakuManager = danmakuManager,
-                            keepInlineDanmakuSize = keepInlineDanmakuSize,
                             danmakuEnabled = danmakuEnabled,
                             onDanmakuToggle = {
                                 if (!danmakuAllowed) {
@@ -1006,7 +1004,7 @@ fun BangumiPlayerScreen(
                                     com.android.purebilibili.core.store.SettingsManager.setDanmakuFontScale(
                                         context,
                                         it,
-                                        resolveDanmakuFontScaleScope(activeDanmakuScope, keepInlineDanmakuSize),
+                                        danmakuFontScaleSlot,
                                     )
                                 }
                             },

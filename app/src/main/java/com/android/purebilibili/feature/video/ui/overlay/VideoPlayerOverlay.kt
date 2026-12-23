@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.IntRect
 import kotlin.math.roundToInt
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import androidx.media3.common.Player
-import com.android.purebilibili.core.store.DanmakuSettingsScope
+import com.android.purebilibili.core.store.DanmakuFontScaleSlot
 import com.android.purebilibili.core.store.DanmakuPanelWidthMode
 import com.android.purebilibili.core.store.PortraitDanmakuDisplayAreaMode
 
@@ -849,10 +849,10 @@ private fun VideoPlayerOverlayContent(
         sort == com.android.purebilibili.feature.video.ui.components.CollectionSortMode.DESCENDING
     } else collectionSession.isReversed
     val inlineDanmakuFontScale by remember(context) {
-        SettingsManager.getDanmakuFontScale(context, DanmakuSettingsScope.PORTRAIT)
+        SettingsManager.getDanmakuFontScale(context, DanmakuFontScaleSlot.INLINE)
     }.collectAsStateWithLifecycle(initialValue = 1f)
     val fullscreenDanmakuFontScale by remember(context) {
-        SettingsManager.getDanmakuFontScale(context, DanmakuSettingsScope.LANDSCAPE)
+        SettingsManager.getDanmakuFontScale(context, DanmakuFontScaleSlot.FULLSCREEN)
     }.collectAsStateWithLifecycle(initialValue = 1f)
     val fullscreenLockButtonState = remember(isScreenLocked) {
         resolveFullscreenLockButtonVisualState(isScreenLocked = isScreenLocked)
@@ -2126,14 +2126,10 @@ private fun VideoPlayerOverlayContent(
                     inlineFontScale = inlineDanmakuFontScale,
                     fullscreenFontScale = fullscreenDanmakuFontScale,
                     onInlineFontScaleChange = { value ->
-                        scope.launch { SettingsManager.setDanmakuFontScale(context, value, DanmakuSettingsScope.PORTRAIT) }
+                        scope.launch { SettingsManager.setDanmakuFontScale(context, value, DanmakuFontScaleSlot.INLINE) }
                     },
-                    onFullscreenFontScaleChange = if (state.keepInlineDanmakuSize) {
-                        null
-                    } else {
-                        { value ->
-                            scope.launch { SettingsManager.setDanmakuFontScale(context, value, DanmakuSettingsScope.LANDSCAPE) }
-                        }
+                    onFullscreenFontScaleChange = { value ->
+                        scope.launch { SettingsManager.setDanmakuFontScale(context, value, DanmakuFontScaleSlot.FULLSCREEN) }
                     },
                     showAdvancedSection = true,
                     fontWeight = danmakuFontWeight,
