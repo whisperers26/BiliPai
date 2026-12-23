@@ -2157,10 +2157,7 @@ private fun VideoInfoHeaderDanmakuActions(
     onDanmakuSendClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val slot = Modifier.size(
-        width = VIDEO_INFO_HEADER_DANMAKU_ACTION_WIDTH_DP.dp,
-        height = VIDEO_INFO_HEADER_DANMAKU_ACTION_HEIGHT_DP.dp,
-    )
+    val slot = Modifier.size(VIDEO_INFO_HEADER_DANMAKU_ACTION_SIZE_DP.dp)
     Column(modifier = modifier) {
         NativeDanmakuToggleButton(
             enabled = danmakuEnabled,

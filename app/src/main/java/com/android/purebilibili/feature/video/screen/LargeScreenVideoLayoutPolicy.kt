@@ -227,11 +227,10 @@ internal const val LARGE_SCREEN_DETAIL_RAIL_HEADER_MAX_HEIGHT_FRACTION = 0.5f
 internal const val VIDEO_INFO_HEADER_OWNER_WIDTH_DP = 280f
 
 /**
- * Each of the two danmaku buttons stacked beside the owner: the phone tab bar's 40 x 48dp slot
- * turned on its side, so the pair stays close to the closed header's own height.
+ * Side of each of the two danmaku buttons stacked beside the owner: a full touch target, and the
+ * pair still fits the height the owner block already gives the closed header.
  */
-internal const val VIDEO_INFO_HEADER_DANMAKU_ACTION_WIDTH_DP = 48f
-internal const val VIDEO_INFO_HEADER_DANMAKU_ACTION_HEIGHT_DP = 40f
+internal const val VIDEO_INFO_HEADER_DANMAKU_ACTION_SIZE_DP = 48f
 
 /** What the area beside the detail rail shows, switched by the rail's toggle. */
 internal enum class LargeScreenDetailRailPage(val label: String) {

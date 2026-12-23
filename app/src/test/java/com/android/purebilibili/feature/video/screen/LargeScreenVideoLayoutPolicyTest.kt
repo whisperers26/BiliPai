@@ -305,7 +305,7 @@ class LargeScreenVideoLayoutPolicyTest {
         val infoPageWidthDp = 752f - LARGE_SCREEN_DETAIL_RAIL_WIDTH_DP - 1f
         // The title keeps more of the header row than the owner block and danmaku buttons beside it.
         assertTrue(
-            infoPageWidthDp - VIDEO_INFO_HEADER_OWNER_WIDTH_DP - VIDEO_INFO_HEADER_DANMAKU_ACTION_WIDTH_DP >
+            infoPageWidthDp - VIDEO_INFO_HEADER_OWNER_WIDTH_DP - VIDEO_INFO_HEADER_DANMAKU_ACTION_SIZE_DP >
                 VIDEO_INFO_HEADER_OWNER_WIDTH_DP,
         )
         // Recommendations span the page, minus the list's 8dp and the card row's 6dp side padding.
