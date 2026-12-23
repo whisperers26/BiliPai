@@ -28,7 +28,9 @@ Every requested feature or fix reaches `mymain` through its own pull request. Ne
 1. Branch off the latest `mymain`, one branch per feature or fix (`feature/<topic>`, `fix/<topic>`, `docs/<topic>`). When one request asks for several independent changes, give each its own branch and pull request.
 2. Commit on that branch in small, single-topic commits, and push the branch to `origin`.
 3. Open a pull request into `mymain` (`gh pr create -R whisperers26/BiliPai --base mymain`). Never target `main`.
-4. Merge it with a merge commit (`gh pr merge --merge --delete-branch`), then fast-forward the local `mymain` before starting the next branch.
+4. Squash-merge it with one summary of the whole change as the message (`gh pr merge <number> -R whisperers26/BiliPai --squash --delete-branch --subject "<title> (#<number>)" --body "<summary>"`), then fast-forward the local `mymain` before starting the next branch.
+
+Exception: a pull request that brings `main` or an upstream release into `mymain` keeps a merge commit (`--merge` instead of `--squash`). Squashing it drops the shared history, so the next upstream sync conflicts on changes that were already merged.
 
 The only commits pushed straight to `mymain` are the `versionName`/`versionCode` bumps of the release flow above.
 
