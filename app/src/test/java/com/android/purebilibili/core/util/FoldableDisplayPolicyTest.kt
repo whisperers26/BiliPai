@@ -179,40 +179,63 @@ class FoldableDisplayPolicyTest {
         assertTrue(fold(749, 832, onInner = true).isFoldableInnerScreen)
         assertTrue(fold(832, 749, onInner = true).isFoldableInnerScreen)
         assertTrue(fold(749, 832, onInner = true, foldingFeature = true).isFoldableInnerScreen)
-        // Split screen, then picture-in-picture.
+        // Split screen, then picture-in-picture, then a pop-up that is not reported as multi-window.
         assertTrue(fold(374, 832, onInner = true, multiWindow = true).isFoldableInnerScreen)
         assertTrue(fold(280, 158, onInner = true, multiWindow = true).isFoldableInnerScreen)
+        assertTrue(fold(360, 640, onInner = true).isFoldableInnerScreen)
     }
 
     @Test
     fun `cover is never taken for the inner screen`() {
-        // Some covers report the inner screen as their maximum window, hence both cases.
-        for (reportsInnerMaximum in listOf(false, true)) {
-            fun cover(width: Int, height: Int, multiWindow: Boolean = false) =
-                fold(width, height, onInner = false, multiWindow, reportsInnerMaximum = reportsInnerMaximum)
-            assertFalse(cover(356, 832).isFoldableInnerScreen)
-            assertFalse(cover(832, 356).isFoldableInnerScreen)
-            assertFalse(cover(356, 400, multiWindow = true).isFoldableInnerScreen)
-            assertFalse(cover(280, 158, multiWindow = true).isFoldableInnerScreen)
-        }
+        assertFalse(fold(356, 832, onInner = false).isFoldableInnerScreen)
+        assertFalse(fold(832, 356, onInner = false).isFoldableInnerScreen)
+        assertFalse(fold(356, 400, onInner = false, multiWindow = true).isFoldableInnerScreen)
+        assertFalse(fold(280, 158, onInner = false, multiWindow = true).isFoldableInnerScreen)
+        // A fold feature left over from the inner screen just after closing.
+        assertFalse(fold(356, 832, onInner = false, foldingFeature = true).isFoldableInnerScreen)
+    }
+
+    @Test
+    fun `physical short side survives screen zoom and a lower resolution`() {
+        fun inner(px: Int, density: Float) = resolvePhysicalDisplayShortSideDp(px, px, density, defaultDensity = 2.625f)
+        assertEquals(749, inner(1968, 2.625f))
+        // 540 dpi zoom: the window itself is only 583 dp wide.
+        assertEquals(749, inner(1968, 3.375f))
+        // Three quarters of the resolution, with the density reduced to match.
+        assertEquals(749, inner(1476, 1.96875f))
+        // A cover that reports the inner screen as its maximum window, also with the smallest zoom.
+        assertEquals(356, resolvePhysicalDisplayShortSideDp(1968, 936, 2.625f, 2.625f))
+        assertEquals(419, resolvePhysicalDisplayShortSideDp(1968, 936, 2.23f, 2.625f))
+        assertEquals(null, resolvePhysicalDisplayShortSideDp(null, null, 2.625f, 2.625f))
     }
 
     @Test
     fun `only a book-style foldable has a separate inner screen`() {
-        fun context(width: Int, height: Int, hinge: Boolean) = resolveAppDisplayContext(
+        fun context(shortSideDp: Int, hinge: Boolean) = resolveAppDisplayContext(
             AppDisplayContextInput(
-                currentWindowWidthDp = width,
-                currentWindowHeightDp = height,
-                maximumWindowWidthDp = width,
-                maximumWindowHeightDp = height,
-                displayModeShortSideDp = minOf(width, height),
+                currentWindowWidthDp = shortSideDp,
+                currentWindowHeightDp = 1000,
+                physicalDisplayShortSideDp = shortSideDp,
                 hasHingeAngleSensor = hinge,
                 hasCurrentFoldingFeature = hinge,
             )
         )
-        assertFalse(context(411, 1006, hinge = true).isFoldableInnerScreen)
-        assertFalse(context(411, 915, hinge = false).isFoldableInnerScreen)
-        assertFalse(context(1280, 800, hinge = false).isFoldableInnerScreen)
+        // A flip phone's inner screen, a normal phone and a tablet.
+        assertFalse(context(411, hinge = true).isFoldableInnerScreen)
+        assertFalse(context(411, hinge = false).isFoldableInnerScreen)
+        assertFalse(context(800, hinge = false).isFoldableInnerScreen)
+
+        val letterboxedTablet = resolveAppDisplayContext(
+            AppDisplayContextInput(
+                currentWindowWidthDp = 500,
+                currentWindowHeightDp = 800,
+                maximumWindowWidthDp = 1280,
+                maximumWindowHeightDp = 800,
+                physicalDisplayShortSideDp = 800,
+            )
+        )
+        assertEquals(AppFoldableDetectionBasis.WindowMetricsFallback, letterboxedTablet.detectionBasis)
+        assertFalse(letterboxedTablet.isFoldableInnerScreen)
     }
 
     private fun fold(
@@ -221,14 +244,11 @@ class FoldableDisplayPolicyTest {
         onInner: Boolean,
         multiWindow: Boolean = false,
         foldingFeature: Boolean = false,
-        reportsInnerMaximum: Boolean = onInner,
     ): AppDisplayContext = resolveAppDisplayContext(
         AppDisplayContextInput(
             currentWindowWidthDp = currentWidthDp,
             currentWindowHeightDp = currentHeightDp,
-            maximumWindowWidthDp = if (reportsInnerMaximum) 749 else 356,
-            maximumWindowHeightDp = 832,
-            displayModeShortSideDp = if (onInner) 749 else 356,
+            physicalDisplayShortSideDp = if (onInner) 749 else 356,
             hasCurrentFoldingFeature = foldingFeature,
             hasHingeAngleSensor = true,
             isInMultiWindowMode = multiWindow,
