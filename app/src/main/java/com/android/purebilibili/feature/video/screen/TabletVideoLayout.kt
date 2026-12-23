@@ -2124,21 +2124,25 @@ private fun VideoInfoHeaderSection(
                 }
             },
             headerTrailingContent = {
-                UpInfoSection(
-                    info = info,
-                    onOpenLiveRoom = onOpenBilibiliLink,
-                    isFollowing = isFollowing,
-                    followStatusKnown = followStatusKnown,
-                    onFollowClick = onFollowClick,
-                    onUpClick = onUpClick,
-                    followerCount = ownerFollowerCount,
-                    videoCount = ownerVideoCount,
-                    horizontalPadding = 0.dp,
-                    showCreatorTeam = false,
-                    modifier = Modifier
-                        .padding(start = 12.dp)
-                        .width(VIDEO_INFO_HEADER_OWNER_WIDTH_DP.dp),
-                )
+                // The row measures this before the title, so it is offered the whole row.
+                BoxWithConstraints {
+                    val rowWidth = maxWidth
+                    UpInfoSection(
+                        info = info,
+                        onOpenLiveRoom = onOpenBilibiliLink,
+                        isFollowing = isFollowing,
+                        followStatusKnown = followStatusKnown,
+                        onFollowClick = onFollowClick,
+                        onUpClick = onUpClick,
+                        followerCount = ownerFollowerCount,
+                        videoCount = ownerVideoCount,
+                        horizontalPadding = 0.dp,
+                        showCreatorTeam = false,
+                        modifier = Modifier
+                            .padding(start = VIDEO_INFO_HEADER_OWNER_GAP_DP.dp)
+                            .width(resolveVideoInfoHeaderOwnerWidthDp(rowWidth.value).dp),
+                    )
+                }
                 VideoInfoHeaderDanmakuActions(
                     danmakuEnabled = danmakuEnabled,
                     onDanmakuToggle = onDanmakuToggle,

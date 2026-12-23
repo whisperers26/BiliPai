@@ -317,6 +317,25 @@ class LargeScreenVideoLayoutPolicyTest {
     }
 
     @Test
+    fun infoHeaderOwnerNeverTakesMoreRoomThanTheTitle() {
+        // Near-square windows from a resized pop-up to the Galaxy Z Fold inner display.
+        listOf(557f, 665f, 752f).forEach { windowWidthDp ->
+            // The info page minus the header's own 12dp side padding.
+            val rowWidthDp = windowWidthDp - LARGE_SCREEN_DETAIL_RAIL_WIDTH_DP - 1f - 24f
+            val ownerWidthDp = resolveVideoInfoHeaderOwnerWidthDp(rowWidthDp)
+            val titleWidthDp = rowWidthDp - VIDEO_INFO_HEADER_OWNER_GAP_DP - ownerWidthDp -
+                VIDEO_INFO_HEADER_DANMAKU_ACTION_SIZE_DP
+            assertTrue(titleWidthDp >= ownerWidthDp, "window=$windowWidthDp title=$titleWidthDp owner=$ownerWidthDp")
+        }
+        // The full inner display keeps the owner block at its usual width.
+        assertEquals(
+            VIDEO_INFO_HEADER_OWNER_WIDTH_DP,
+            resolveVideoInfoHeaderOwnerWidthDp(752f - LARGE_SCREEN_DETAIL_RAIL_WIDTH_DP - 1f - 24f),
+        )
+        assertEquals(0f, resolveVideoInfoHeaderOwnerWidthDp(40f))
+    }
+
+    @Test
     fun infoHeaderStacksDanmakuToggleOverSendRightOfTheOwner() {
         val source = java.io.File(
             "src/main/java/com/android/purebilibili/feature/video/screen/TabletVideoLayout.kt",

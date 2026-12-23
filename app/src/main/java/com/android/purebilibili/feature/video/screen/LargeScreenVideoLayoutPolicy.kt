@@ -221,7 +221,7 @@ internal const val LARGE_SCREEN_DETAIL_RAIL_ACTION_COLUMNS = 2
 internal const val LARGE_SCREEN_DETAIL_RAIL_HEADER_MAX_HEIGHT_FRACTION = 0.5f
 
 /**
- * Width of the owner block beside the title in the header info layout: it takes the compact owner
+ * Widest the owner block gets beside the title in the header info layout: it takes the compact owner
  * layout (name over follow and stats) and leaves the title the rest of the row.
  */
 internal const val VIDEO_INFO_HEADER_OWNER_WIDTH_DP = 280f
@@ -231,6 +231,18 @@ internal const val VIDEO_INFO_HEADER_OWNER_WIDTH_DP = 280f
  * pair still fits the height the owner block already gives the closed header.
  */
 internal const val VIDEO_INFO_HEADER_DANMAKU_ACTION_SIZE_DP = 48f
+
+/** Gap between the title and the owner block beside it. */
+internal const val VIDEO_INFO_HEADER_OWNER_GAP_DP = 12f
+
+/**
+ * Owner block width in a header row of [rowWidthDp]: narrow near-square windows shrink it so the
+ * title never gets less room than the owner, once the danmaku buttons have theirs.
+ */
+internal fun resolveVideoInfoHeaderOwnerWidthDp(rowWidthDp: Float): Float {
+    val sharedWidthDp = rowWidthDp - VIDEO_INFO_HEADER_OWNER_GAP_DP - VIDEO_INFO_HEADER_DANMAKU_ACTION_SIZE_DP
+    return (sharedWidthDp / 2f).coerceIn(0f, VIDEO_INFO_HEADER_OWNER_WIDTH_DP)
+}
 
 /** What the area beside the detail rail shows, switched by the rail's toggle. */
 internal enum class LargeScreenDetailRailPage(val label: String) {
