@@ -198,6 +198,20 @@ class SearchMotionBudgetPolicyTest {
     }
 
     @Test
+    fun searchBack_hidesTheKeyboardBeforeAnythingElse() {
+        for (showResults in listOf(false, true)) {
+            for (focused in listOf(false, true)) {
+                for (suggestions in listOf(false, true)) {
+                    assertEquals(
+                        SearchBackAction.HIDE_KEYBOARD,
+                        resolveSearchBackAction(showResults, suggestions, focused, imeShowing = true),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun clearFocus_onlyWhenEnteringResults() {
         assertTrue(
             shouldClearSearchFocusWhenShowingResults(
