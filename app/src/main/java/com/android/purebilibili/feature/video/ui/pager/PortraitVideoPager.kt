@@ -3340,7 +3340,6 @@ private fun VideoPageItem(
                 fontSize = resolveDanmakuTextSizePx(
                     context.resources.displayMetrics.density,
                     portraitDanmakuSettings.fontScale,
-                    isFullscreen = true,
                 ),
                 lineHeightMultiplier = portraitDanmakuSettings.lineHeight,
             ) / portraitDanmakuSettings.displayArea.coerceIn(0.1f, 1f),
