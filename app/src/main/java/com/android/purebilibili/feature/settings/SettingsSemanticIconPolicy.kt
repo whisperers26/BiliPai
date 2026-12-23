@@ -139,7 +139,6 @@ internal enum class SettingsIconRole {
     AUDIO_FOCUS,
     SLIDE_VOLUME_BRIGHTNESS,
     PIP_DANMAKU,
-    DANMAKU_CLOUD_SYNC,
     AUDIO_MODE_PIP,
     PLAYER_DIAGNOSTICS,
     QUALITY_WARNING,
@@ -383,7 +382,6 @@ internal fun resolveSettingsMaterialSymbolResource(role: SettingsIconRole): Int 
     SettingsIconRole.AUDIO_FOCUS -> R.drawable.ms_headphones_24
     SettingsIconRole.SLIDE_VOLUME_BRIGHTNESS -> R.drawable.ms_swap_vert_24
     SettingsIconRole.PIP_DANMAKU -> R.drawable.ms_textsms_24
-    SettingsIconRole.DANMAKU_CLOUD_SYNC -> R.drawable.ms_cloud_sync_24
     SettingsIconRole.AUDIO_MODE_PIP -> R.drawable.ms_picture_in_picture_24
     SettingsIconRole.PLAYER_DIAGNOSTICS -> R.drawable.ms_query_stats_24
     SettingsIconRole.QUALITY_WARNING -> R.drawable.ms_report_problem_24
