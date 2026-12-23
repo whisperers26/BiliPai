@@ -704,8 +704,8 @@ internal enum class TabletVideoInfoLayout {
     List,
 
     /**
-     * A header: the title beside the owner. The description, parts selector, AI summary and note
-     * open under the title; actions and recommendations are left to the host.
+     * A header: the title beside the owner and danmaku buttons. The description, parts selector,
+     * AI summary and note open under the title; other actions and recommendations are left to the host.
      */
     Header,
 }
@@ -795,6 +795,9 @@ internal fun TabletVideoInfoPane(
             onOpenBilibiliLink?.invoke("https://www.bilibili.com/read/cv$cvid")
         },
         onExpandedChange = onHeaderExpandedChange,
+        danmakuEnabled = danmakuEnabled,
+        onDanmakuToggle = onDanmakuToggle,
+        onDanmakuSendClick = onDanmakuSendClick,
         modifier = modifier,
     ) else ScrollableVideoInfoSection(
         info = engagementSuccess.info,
@@ -1986,7 +1989,8 @@ private fun ScrollableVideoInfoSection(
 }
 
 /**
- * The video info as a header: the title beside the owner, and nothing else until the title is tapped.
+ * The video info as a header: the title, the owner and the stacked danmaku buttons side by side, and
+ * nothing else until the title is tapped.
  * Tapping it opens the collection and parts selector, then the creator team, description, tags, AI
  * summary and note across the full width below, and [onExpandedChange] lets the host make room; the header scrolls when they
  * overflow.
@@ -2028,6 +2032,9 @@ private fun VideoInfoHeaderSection(
     onShareVideoNote: (VideoNoteEditorDocument) -> Unit,
     onPublicVideoNoteClick: (Long, String) -> Unit,
     onExpandedChange: (Boolean) -> Unit,
+    danmakuEnabled: Boolean,
+    onDanmakuToggle: () -> Unit,
+    onDanmakuSendClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showCollectionSheet by rememberSaveable(info.bvid) { mutableStateOf(false) }
@@ -2117,23 +2124,55 @@ private fun VideoInfoHeaderSection(
                 }
             },
             headerTrailingContent = {
-                UpInfoSection(
-                    info = info,
-                    onOpenLiveRoom = onOpenBilibiliLink,
-                    isFollowing = isFollowing,
-                    followStatusKnown = followStatusKnown,
-                    onFollowClick = onFollowClick,
-                    onUpClick = onUpClick,
-                    followerCount = ownerFollowerCount,
-                    videoCount = ownerVideoCount,
-                    horizontalPadding = 0.dp,
-                    showCreatorTeam = false,
-                    modifier = Modifier
-                        .padding(start = 12.dp)
-                        .width(VIDEO_INFO_HEADER_OWNER_WIDTH_DP.dp),
+                // The row measures this before the title, so it is offered the whole row.
+                BoxWithConstraints {
+                    val rowWidth = maxWidth
+                    UpInfoSection(
+                        info = info,
+                        onOpenLiveRoom = onOpenBilibiliLink,
+                        isFollowing = isFollowing,
+                        followStatusKnown = followStatusKnown,
+                        onFollowClick = onFollowClick,
+                        onUpClick = onUpClick,
+                        followerCount = ownerFollowerCount,
+                        videoCount = ownerVideoCount,
+                        horizontalPadding = 0.dp,
+                        showCreatorTeam = false,
+                        modifier = Modifier
+                            .padding(start = VIDEO_INFO_HEADER_OWNER_GAP_DP.dp)
+                            .width(resolveVideoInfoHeaderOwnerWidthDp(rowWidth.value).dp),
+                    )
+                }
+                VideoInfoHeaderDanmakuActions(
+                    danmakuEnabled = danmakuEnabled,
+                    onDanmakuToggle = onDanmakuToggle,
+                    onDanmakuSendClick = onDanmakuSendClick,
                 )
             },
         )
+    }
+}
+
+/** The danmaku toggle over the send button, right of the owner in the near-square layout's header. */
+@Composable
+private fun VideoInfoHeaderDanmakuActions(
+    danmakuEnabled: Boolean,
+    onDanmakuToggle: () -> Unit,
+    onDanmakuSendClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val slot = Modifier.size(VIDEO_INFO_HEADER_DANMAKU_ACTION_SIZE_DP.dp)
+    Column(modifier = modifier) {
+        NativeDanmakuToggleButton(
+            enabled = danmakuEnabled,
+            onToggle = onDanmakuToggle,
+            activeTint = AppContentColors.selectionAccent(LocalAppThemeConfig.current.liquidGlassEnabled),
+            inactiveTint = AppContentColors.secondaryText(),
+            modifier = slot,
+        )
+        AppIconButton(onClick = onDanmakuSendClick, modifier = slot) {
+            com.android.purebilibili.feature.video.ui.components.PiliPlusDanmakuSendIcon()
+        }
     }
 }
 

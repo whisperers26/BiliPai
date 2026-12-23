@@ -195,6 +195,7 @@ import com.android.purebilibili.core.ui.rememberAppChevronUpIcon
 import com.android.purebilibili.core.ui.rememberAppClearIcon
 import com.android.purebilibili.core.ui.rememberAppHistoryIcon
 import com.android.purebilibili.core.ui.rememberAppSearchIcon
+import com.android.purebilibili.core.ui.rememberImeShowingReader
 import com.android.purebilibili.core.ui.resolveOfficialVerifyBadge
 import com.android.purebilibili.core.ui.components.UserLevelBadge
 import com.android.purebilibili.core.ui.components.UpBadgeName
@@ -1170,14 +1171,16 @@ fun SearchScreen(
         dismissSearchKeyboardAndFocus()
     }
 
-    val handleSearchBack = {
+    val handleSearchBack: (Boolean) -> Unit = { imeShowing ->
         when (
             resolveSearchBackAction(
                 showResults = state.showResults,
                 suggestionsVisible = state.suggestions.isNotEmpty(),
-                searchFieldFocused = searchFieldFocused
+                searchFieldFocused = searchFieldFocused,
+                imeShowing = imeShowing,
             )
         ) {
+            SearchBackAction.HIDE_KEYBOARD -> dismissSearchKeyboardAndFocus()
             SearchBackAction.RETURN_TO_LANDING -> {
                 pendingLandingFocusRestore = restoreLandingFocusOnBack || searchFieldFocused
                 viewModel.exitResultsToLanding()
@@ -1196,7 +1199,9 @@ fun SearchScreen(
         }
     }
 
-    BackHandler(enabled = backEnabled, onBack = handleSearchBack)
+    // System back only: the top bar's arrow leaves in one tap even with the keyboard open.
+    val isImeShowingNow = rememberImeShowingReader()
+    BackHandler(enabled = backEnabled) { handleSearchBack(isImeShowingNow(searchFieldFocused)) }
 
     // Entering results must drop focus so the keyboard cannot reappear.
     LaunchedEffect(state.showResults) {
@@ -1275,7 +1280,7 @@ fun SearchScreen(
     }
 
     val searchTopBarCallbacks = SearchTopBarCallbacks(
-        onBack = handleSearchBack,
+        onBack = { handleSearchBack(false) },
         onQueryChange = updateSearchQuery,
         onSearch = submitSearch,
         onClearQuery = clearSearchQuery,

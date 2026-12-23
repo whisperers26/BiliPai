@@ -10,6 +10,13 @@ internal fun resolveLinkedDockGlassHandoffProgress(mergeProgress: Float): Float 
 
 enum class LinkedDockPhase { Expanded, Playback, Compact, Search }
 
+/**
+ * The phase to come back to after the activity is recreated. An open search is not kept: its query is
+ * gone by then, and its back handler would be registered before the tab handlers it has to precede.
+ */
+internal fun resolveLinkedDockPhaseToSave(phase: LinkedDockPhase): LinkedDockPhase =
+    if (phase == LinkedDockPhase.Search) LinkedDockPhase.Expanded else phase
+
 /** Search owns the first tap on the compact artwork target. */
 internal fun shouldExpandPlaybackFromSearch(
     phase: LinkedDockPhase,
