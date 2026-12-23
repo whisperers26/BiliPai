@@ -107,8 +107,11 @@ class VideoDetailDemandLoadingStructureTest {
             restore.indexOf("loadRelatedVideosForRequest("))
         val keepLoaded = source.substringAfter("        if (keepLoadedUi) {")
             .substringBefore("        if (!playbackRequest.force && isPlayerPlayingSameVideo && isUiLoaded)")
-        assertTrue(keepLoaded.contains("relatedPlaybackPreparedToken = currentLoadRequestToken"))
-        assertTrue(keepLoaded.contains("if (playbackStallRecoveryFirstFrameRendered || player.isPlaying)"))
+        assertTrue(keepLoaded.contains("restoreLoadedPlayback("))
+        val restoreLoaded = source.substringAfter("    private fun restoreLoadedPlayback(")
+            .substringBefore("\n    }\n")
+        assertTrue(restoreLoaded.contains("relatedPlaybackPreparedToken = currentLoadRequestToken"))
+        assertTrue(restoreLoaded.contains("if (playbackStallRecoveryFirstFrameRendered || player.isPlaying)"))
     }
 
     @Test
