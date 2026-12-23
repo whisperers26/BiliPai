@@ -72,6 +72,7 @@ import com.android.purebilibili.feature.audio.screen.resolveAudioNowPlayingVisib
 import com.android.purebilibili.feature.home.components.LinkedDockNowPlayingSlot
 import com.android.purebilibili.feature.home.components.LinkedDockPhase
 import com.android.purebilibili.feature.home.components.resolveLinkedDockPhaseOnAudioChange
+import com.android.purebilibili.feature.home.components.resolveLinkedDockPhaseToSave
 import com.android.purebilibili.feature.home.HomeVideoClickRequest
 import com.android.purebilibili.feature.home.HomeVideoClickSource
 import com.android.purebilibili.feature.home.HomeCategory
@@ -1757,7 +1758,12 @@ fun AppNavigation(
         val audioPlaylist by PlaylistManager.playlist.collectAsStateWithLifecycle()
         val audioPlaylistIndex by PlaylistManager.currentIndex.collectAsStateWithLifecycle()
         val audioNowPlayingItem = audioPlaylist.getOrNull(audioPlaylistIndex)
-        var linkedDockPhase by rememberSaveable { mutableStateOf(LinkedDockPhase.Expanded) }
+        var linkedDockPhase by rememberSaveable(
+            stateSaver = androidx.compose.runtime.saveable.Saver<LinkedDockPhase, LinkedDockPhase>(
+                save = { resolveLinkedDockPhaseToSave(it) },
+                restore = { it },
+            ),
+        ) { mutableStateOf(LinkedDockPhase.Expanded) }
         val hasActiveAudioPlayback = audioNowPlayingActive && audioNowPlayingItem != null && audioNowPlayingBarEnabled
         LaunchedEffect(hasActiveAudioPlayback) {
             val reconciled = resolveLinkedDockPhaseOnAudioChange(linkedDockPhase, hasActiveAudioPlayback)

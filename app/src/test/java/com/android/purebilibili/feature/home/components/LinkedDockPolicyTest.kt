@@ -394,6 +394,14 @@ class LinkedDockPolicyTest {
         assertEquals(600 - 56 - geometry.searchWidth - 16, geometry.audioWidth)
     }
 
+    @Test
+    fun recreatedDockNeverComesBackInSearch() {
+        LinkedDockPhase.entries.forEach { phase ->
+            val expected = if (phase == LinkedDockPhase.Search) LinkedDockPhase.Expanded else phase
+            assertEquals(expected, resolveLinkedDockPhaseToSave(phase))
+        }
+    }
+
     private fun geometry(merge: Float, search: Float) =
         resolveLinkedDockGeometry(336, 56, 64, 8, true, true, merge, search)
 }

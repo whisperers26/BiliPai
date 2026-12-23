@@ -75,16 +75,25 @@ internal fun shouldAutoFocusSearchField(
 ): Boolean = false
 
 enum class SearchBackAction {
+    HIDE_KEYBOARD,
     RETURN_TO_LANDING,
     LEAVE_SEARCH
 }
 
-/** Result Back restores the search landing context; landing Back leaves the destination. */
+/**
+ * Back closes an open keyboard first. Otherwise result Back restores the search landing context and
+ * landing Back leaves the destination, whether or not the field still has focus.
+ */
 internal fun resolveSearchBackAction(
     showResults: Boolean,
     @Suppress("UNUSED_PARAMETER") suggestionsVisible: Boolean,
-    @Suppress("UNUSED_PARAMETER") searchFieldFocused: Boolean
-): SearchBackAction = if (showResults) SearchBackAction.RETURN_TO_LANDING else SearchBackAction.LEAVE_SEARCH
+    @Suppress("UNUSED_PARAMETER") searchFieldFocused: Boolean,
+    imeShowing: Boolean = false,
+): SearchBackAction = when {
+    imeShowing -> SearchBackAction.HIDE_KEYBOARD
+    showResults -> SearchBackAction.RETURN_TO_LANDING
+    else -> SearchBackAction.LEAVE_SEARCH
+}
 
 internal fun shouldClearSearchFocusWhenShowingResults(
     showResults: Boolean,

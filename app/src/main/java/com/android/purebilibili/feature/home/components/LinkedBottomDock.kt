@@ -25,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -45,6 +46,7 @@ import androidx.compose.animation.core.EaseInCubic
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.ui.graphics.TransformOrigin
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
+import com.android.purebilibili.core.ui.rememberImeShowingReader
 import com.android.purebilibili.feature.audio.screen.AUDIO_NOW_PLAYING_PRESENCE_ENTER_SLIDE_DP
 import com.android.purebilibili.feature.audio.screen.resolveAudioNowPlayingPresenceAlpha
 import com.android.purebilibili.feature.audio.screen.resolveAudioNowPlayingPresenceAnimationSpec
@@ -214,10 +216,19 @@ internal fun LinkedBottomDock(
             phase = phase,
             isTopLevelDestination = isTopLevelDestination,
         )
-        BackHandler(enabled = backEnabled) {
-            focusManager.clearFocus()
-            keyboardController?.hide()
-            updatePhase(resolveLinkedDockPhaseOnSearchDismiss(hasAudio, phaseBeforeSearch))
+        val isImeShowingNow = rememberImeShowingReader()
+        var searchFieldFocused by remember { mutableStateOf(false) }
+        // Registered only while search is open: the newest handler wins, so this one has to be added
+        // after the ones that return to the home tab or leave the live category.
+        if (backEnabled) {
+            BackHandler {
+                val imeShowing = isImeShowingNow(searchFieldFocused)
+                focusManager.clearFocus()
+                keyboardController?.hide()
+                // The keyboard's own hide key can arrive as back: keep the search field and its query.
+                if (imeShowing) return@BackHandler
+                updatePhase(resolveLinkedDockPhaseOnSearchDismiss(hasAudio, phaseBeforeSearch))
+            }
         }
         val reduceMotion = rememberSystemReduceMotion() ||
             !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
@@ -732,6 +743,7 @@ internal fun LinkedBottomDock(
                                     .fillMaxSize()
                                     .then(if (searchGlassMotion) Modifier.graphicsLayer(searchElasticState.layerBlock) else Modifier)
                                     .clip(shape)
+                                    .onFocusChanged { searchFieldFocused = it.hasFocus }
                                     .then(
                                         if (phase != LinkedDockPhase.Search) {
                                             Modifier.clickable(role = Role.Button) {
