@@ -3126,24 +3126,17 @@ private fun VideoPlayerSectionContent(
             )
         }
 
-        val scopedDanmakuSettings by com.android.purebilibili.core.store.SettingsManager
-            .getDanmakuSettings(context, activeDanmakuScope)
-            .collectAsStateWithLifecycle(
-                initialValue = com.android.purebilibili.core.store.DanmakuSettings(),
-                lifecycle = lifecycleOwner.lifecycle
-            )
         val danmakuFontScaleScope = resolveDanmakuFontScaleScope(activeDanmakuScope, keepInlineDanmakuSize)
-        val sharedDanmakuFontScale by remember(context, danmakuFontScaleScope) {
-            com.android.purebilibili.core.store.SettingsManager.getDanmakuFontScale(context, danmakuFontScaleScope)
+        val danmakuSettings by remember(context, activeDanmakuScope, keepInlineDanmakuSize) {
+            com.android.purebilibili.feature.video.danmaku.danmakuSettingsFlow(
+                context,
+                activeDanmakuScope,
+                keepInlineDanmakuSize,
+            )
         }.collectAsStateWithLifecycle(
-            initialValue = scopedDanmakuSettings.fontScale,
+            initialValue = com.android.purebilibili.core.store.DanmakuSettings(),
             lifecycle = lifecycleOwner.lifecycle
         )
-        val danmakuSettings = if (keepInlineDanmakuSize) {
-            scopedDanmakuSettings.copy(fontScale = sharedDanmakuFontScale)
-        } else {
-            scopedDanmakuSettings
-        }
         val danmakuEnabled = danmakuSettings.enabled
         com.android.purebilibili.core.ui.performance.VideoSurfaceFrameRateVoteEffect(
             player = playerState.player,
