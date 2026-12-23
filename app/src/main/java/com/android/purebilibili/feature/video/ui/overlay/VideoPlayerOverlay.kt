@@ -853,7 +853,7 @@ private fun VideoPlayerOverlayContent(
     }.collectAsStateWithLifecycle(initialValue = 1f)
     val fullscreenDanmakuFontScale by remember(context) {
         SettingsManager.getDanmakuFontScale(context, DanmakuSettingsScope.LANDSCAPE)
-    }.collectAsStateWithLifecycle(initialValue = 1.2f)
+    }.collectAsStateWithLifecycle(initialValue = 1f)
     val fullscreenLockButtonState = remember(isScreenLocked) {
         resolveFullscreenLockButtonVisualState(isScreenLocked = isScreenLocked)
     }
