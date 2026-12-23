@@ -8,8 +8,7 @@ import com.android.purebilibili.core.ui.components.appElasticPress
 
 import com.android.purebilibili.feature.video.danmaku.danmakuSettingsFlow
 import com.android.purebilibili.feature.video.screen.resolvePhoneInlineVideoViewportHeightDp
-import com.android.purebilibili.feature.video.screen.shouldKeepInlineDanmakuSizeInFullscreen
-import com.android.purebilibili.feature.video.screen.shouldUseLargeScreenVideoLayout
+import com.android.purebilibili.feature.video.screen.rememberKeepInlineDanmakuSize
 import com.android.purebilibili.feature.video.ui.section.resolveDanmakuFontScaleScope
 import com.android.purebilibili.feature.video.screen.resolveVideoDetailStableStatusBarHeightDp
 import com.android.purebilibili.feature.video.screen.resolveVideoDetailPortraitPlayerTopInsetDp
@@ -444,18 +443,7 @@ fun BangumiPlayerScreen(
         com.android.purebilibili.core.store.resolveDanmakuSettingsScope(isFullscreen)
     }
 
-    // The inline player here always spans the window, so only the window's shape matters.
-    val keepInlineDanmakuSize = shouldKeepInlineDanmakuSizeInFullscreen(
-        useLargeScreenVideoLayout = shouldUseLargeScreenVideoLayout(
-            windowWidthDp = configuration.screenWidthDp.toFloat(),
-            windowHeightDp = configuration.screenHeightDp.toFloat(),
-            horizontalAdaptationEnabled = true,
-            isFoldableCoverWindow = displayContext.isFoldableCoverWindow,
-        ),
-        isSplitAroundHinge = appWindowAdaptiveInfo.shouldAvoidHinge,
-        windowWidthDp = configuration.screenWidthDp.toFloat(),
-        windowHeightDp = configuration.screenHeightDp.toFloat(),
-    )
+    val keepInlineDanmakuSize = rememberKeepInlineDanmakuSize()
 
     // 弹幕开关设置
     val scope = rememberCoroutineScope()  //  用于弹幕开关和设置保存

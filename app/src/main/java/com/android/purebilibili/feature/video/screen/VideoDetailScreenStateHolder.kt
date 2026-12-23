@@ -1373,12 +1373,7 @@ internal fun VideoDetailScreenStateHolder(
         resolveLargeScreenTabletopFold(appWindowAdaptiveInfo)
     } else null
     val isSplitAroundHinge = appWindowAdaptiveInfo.shouldAvoidHinge && largeScreenTabletopFold == null
-    val keepInlineDanmakuSize = shouldKeepInlineDanmakuSizeInFullscreen(
-        useLargeScreenVideoLayout = useLargeScreenVideoLayout,
-        isSplitAroundHinge = isSplitAroundHinge,
-        windowWidthDp = configuration.screenWidthDp.toFloat(),
-        windowHeightDp = configuration.screenHeightDp.toFloat(),
-    )
+    val keepInlineDanmakuSize = rememberKeepInlineDanmakuSize()
 
     val activity = remember { context.findActivity() }
     val isActivityInMultiWindowMode = activity?.let {
