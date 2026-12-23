@@ -176,7 +176,7 @@ internal fun shouldReserveStatusBarAbovePlayer(mode: LargeScreenVideoLayoutMode)
 /**
  * The near-square layout leaves a short, wide area under the full-width player. A vertical rail on
  * its left holds the page toggle and that page's buttons, and the rest shows one page at a time.
- * The player already offers danmaku actions, so the rail leaves them out.
+ * The danmaku toggle and send button sit in the info page's header, so the rail leaves them out.
  */
 internal fun shouldUseLargeScreenDetailRail(mode: LargeScreenVideoLayoutMode): Boolean {
     return mode == LargeScreenVideoLayoutMode.AlmostSquare
@@ -225,6 +225,13 @@ internal const val LARGE_SCREEN_DETAIL_RAIL_HEADER_MAX_HEIGHT_FRACTION = 0.5f
  * layout (name over follow and stats) and leaves the title the rest of the row.
  */
 internal const val VIDEO_INFO_HEADER_OWNER_WIDTH_DP = 280f
+
+/**
+ * Each of the two danmaku buttons stacked beside the owner: the phone tab bar's 40 x 48dp slot
+ * turned on its side, so the pair stays close to the closed header's own height.
+ */
+internal const val VIDEO_INFO_HEADER_DANMAKU_ACTION_WIDTH_DP = 48f
+internal const val VIDEO_INFO_HEADER_DANMAKU_ACTION_HEIGHT_DP = 40f
 
 /** What the area beside the detail rail shows, switched by the rail's toggle. */
 internal enum class LargeScreenDetailRailPage(val label: String) {
