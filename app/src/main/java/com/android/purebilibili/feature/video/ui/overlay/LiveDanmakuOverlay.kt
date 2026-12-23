@@ -129,7 +129,6 @@ fun LiveDanmakuOverlay(
             val textSize = resolveDanmakuTextSizePx(
                 density = density,
                 fontScale = danmakuSettings.fontScale,
-                isFullscreen = isFullscreen
             )
             latestTextSizePx = textSize
             val strokeWidth = resolveDanmakuStrokeWidthPx(density, danmakuSettings.strokeWidth)

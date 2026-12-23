@@ -80,7 +80,7 @@ class DanmakuConfigPolicyTest {
     @Test
     fun `Pili selected range endpoints reach renderer unchanged`() {
         assertEquals(0f, normalizeDanmakuOpacity(0f), 0f)
-        assertEquals(37.5f, resolveDanmakuTextSizePx(1f, 2.5f, false), 0f)
+        assertEquals(37.5f, resolveDanmakuTextSizePx(1f, 2.5f), 0f)
         assertEquals(60f, resolveDanmakuLayerLineHeightPx(20f, 3f), 0f)
         assertEquals(1000L, resolveDanmakuScrollDurationMillis(1f, 1f, false, 1080))
         assertEquals(50000L, resolveDanmakuScrollDurationMillis(50f, 1f, false, 1080))
@@ -143,11 +143,10 @@ class DanmakuConfigPolicyTest {
     }
 
     @Test
-    fun `fullscreen changes the logical baseline but preserves the user's scale`() {
-        assertEquals(39.375f, resolveDanmakuTextSizePx(2.625f, 1f, false), 0.001f)
-        assertEquals(47.25f, resolveDanmakuTextSizePx(2.625f, 1f, true), 0.001f)
-        assertEquals(59.0625f, resolveDanmakuTextSizePx(2.625f, 1.5f, false), 0.001f)
-        assertEquals(70.875f, resolveDanmakuTextSizePx(2.625f, 1.5f, true), 0.001f)
+    fun `text is 15 dp in every player before the user's scale`() {
+        assertEquals(15f, resolveDanmakuTextSizePx(1f, 1f), 0.001f)
+        assertEquals(39.375f, resolveDanmakuTextSizePx(2.625f, 1f), 0.001f)
+        assertEquals(59.0625f, resolveDanmakuTextSizePx(2.625f, 1.5f), 0.001f)
     }
 
     @Test

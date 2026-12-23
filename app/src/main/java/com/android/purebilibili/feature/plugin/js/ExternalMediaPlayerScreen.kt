@@ -103,8 +103,7 @@ fun ExternalMediaPlayerScreen(
     val danmakuRenderView = remember(context) { DanmakuRenderView(context) }
     val systemDensity = context.resources.displayMetrics.density
     val danmakuRenderConfig = remember(systemDensity) {
-        // The top bar and stream selector remain visible; this surface is not fullscreen.
-        val textSizePx = resolveDanmakuTextSizePx(systemDensity, fontScale = 1f, isFullscreen = false)
+        val textSizePx = resolveDanmakuTextSizePx(systemDensity, fontScale = 1f)
         DanmakuRenderConfig(
             textSizePx = textSizePx,
             strokeWidthPx = resolveDanmakuStrokeWidthPx(systemDensity, strokeWidth = 1.5f),
