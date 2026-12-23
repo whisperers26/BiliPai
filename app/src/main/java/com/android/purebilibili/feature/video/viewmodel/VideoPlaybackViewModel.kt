@@ -88,6 +88,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -4636,7 +4637,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             (_uiState.value as? VideoPlaybackUiState.Success)?.info?.bvid != state.info.bvid) {
             
             Logger.d("PlayerVM", "♻️ Restoring UI state from cache: ${state.info.title}")
-            _uiState.value = state
+            // 分P提示只属于原来那次加载，恢复后点击也无法跳转。
+            _uiState.value = state.copy(partResumeNotice = null)
             currentBvid = state.info.bvid
             currentCid = state.info.cid
             
@@ -8027,6 +8029,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val switchGeneration = ++pageSwitchGeneration
         pendingPageSwitchCid = page.cid
         pendingPlaybackResumeNotice = null
+        // 切回首个分P会重新拉取播放器信息，不能让它再次弹出本次加载的分P提示。
+        dismissedPartResumeNoticeToken = currentLoadRequestToken
         playbackCoordinator.dismissResumeSuggestion()
         subtitleLoadToken += 1
         val subtitleClearedState = clearTransientPlaybackPreviewData(clearSubtitleFields(current))
@@ -8231,7 +8235,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         playbackCoordinator.dismissResumeSuggestion()
     }
 
-    /** 用户关闭「上次看到第 N P」提示（点击跳转或左滑移除后调用）。 */
+    /** 关闭「上次看到第 N P」提示（点击跳转、左滑移除或展示到时后调用）。 */
     fun dismissPartResumeNotice() {
         val current = _uiState.value as? VideoPlaybackUiState.Success ?: return
         if (current.partResumeNotice != null) {
@@ -9908,6 +9912,20 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 playerPluginSessionHost.update(PluginManager.getEnabledPlayerPlugins(), key)
                 refreshSponsorContributionAvailability()
             }
+        }
+        // 「上次看到第 N P」提示到时自动移除。计时跟随提示本身：画中画、锁定或竖屏页让提示条
+        // 暂时离开界面时不会重新计时，新提示则重新获得完整时长。
+        viewModelScope.launch {
+            _uiState.map { (it as? VideoPlaybackUiState.Success)?.partResumeNotice }
+                .distinctUntilChanged()
+                .collectLatest { notice ->
+                    if (notice == null) return@collectLatest
+                    // 旧状态副本带回的已关闭提示立即移除，不再展示一轮。
+                    if (notice.requestToken != dismissedPartResumeNoticeToken) {
+                        delay(PART_RESUME_NOTICE_VISIBLE_MS)
+                    }
+                    dismissPartResumeNotice()
+                }
         }
     }
     
