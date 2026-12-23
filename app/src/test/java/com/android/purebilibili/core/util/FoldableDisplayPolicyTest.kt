@@ -173,6 +173,68 @@ class FoldableDisplayPolicyTest {
         )
     }
 
+    @Test
+    fun `inner screen is recognised in every window on it`() {
+        // Galaxy Z Fold inner screen, 1968 x 2184 px at density 2.625.
+        assertTrue(fold(749, 832, onInner = true).isFoldableInnerScreen)
+        assertTrue(fold(832, 749, onInner = true).isFoldableInnerScreen)
+        assertTrue(fold(749, 832, onInner = true, foldingFeature = true).isFoldableInnerScreen)
+        // Split screen, then picture-in-picture.
+        assertTrue(fold(374, 832, onInner = true, multiWindow = true).isFoldableInnerScreen)
+        assertTrue(fold(280, 158, onInner = true, multiWindow = true).isFoldableInnerScreen)
+    }
+
+    @Test
+    fun `cover is never taken for the inner screen`() {
+        // Some covers report the inner screen as their maximum window, hence both cases.
+        for (reportsInnerMaximum in listOf(false, true)) {
+            fun cover(width: Int, height: Int, multiWindow: Boolean = false) =
+                fold(width, height, onInner = false, multiWindow, reportsInnerMaximum = reportsInnerMaximum)
+            assertFalse(cover(356, 832).isFoldableInnerScreen)
+            assertFalse(cover(832, 356).isFoldableInnerScreen)
+            assertFalse(cover(356, 400, multiWindow = true).isFoldableInnerScreen)
+            assertFalse(cover(280, 158, multiWindow = true).isFoldableInnerScreen)
+        }
+    }
+
+    @Test
+    fun `only a book-style foldable has a separate inner screen`() {
+        fun context(width: Int, height: Int, hinge: Boolean) = resolveAppDisplayContext(
+            AppDisplayContextInput(
+                currentWindowWidthDp = width,
+                currentWindowHeightDp = height,
+                maximumWindowWidthDp = width,
+                maximumWindowHeightDp = height,
+                displayModeShortSideDp = minOf(width, height),
+                hasHingeAngleSensor = hinge,
+                hasCurrentFoldingFeature = hinge,
+            )
+        )
+        assertFalse(context(411, 1006, hinge = true).isFoldableInnerScreen)
+        assertFalse(context(411, 915, hinge = false).isFoldableInnerScreen)
+        assertFalse(context(1280, 800, hinge = false).isFoldableInnerScreen)
+    }
+
+    private fun fold(
+        currentWidthDp: Int,
+        currentHeightDp: Int,
+        onInner: Boolean,
+        multiWindow: Boolean = false,
+        foldingFeature: Boolean = false,
+        reportsInnerMaximum: Boolean = onInner,
+    ): AppDisplayContext = resolveAppDisplayContext(
+        AppDisplayContextInput(
+            currentWindowWidthDp = currentWidthDp,
+            currentWindowHeightDp = currentHeightDp,
+            maximumWindowWidthDp = if (reportsInnerMaximum) 749 else 356,
+            maximumWindowHeightDp = 832,
+            displayModeShortSideDp = if (onInner) 749 else 356,
+            hasCurrentFoldingFeature = foldingFeature,
+            hasHingeAngleSensor = true,
+            isInMultiWindowMode = multiWindow,
+        )
+    )
+
     private fun puraCover(
         currentWidthDp: Int,
         currentHeightDp: Int,

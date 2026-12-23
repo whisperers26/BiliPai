@@ -37,6 +37,7 @@ data class AppDisplayContext(
     val maximumWindowHeightDp: Int? = null,
     val displayModeWidthPx: Int? = null,
     val displayModeHeightPx: Int? = null,
+    val displayModeShortSideDp: Int? = null,
     val displayRotation: Int? = null,
     val foldableDisplayRole: AppFoldableDisplayRole = AppFoldableDisplayRole.Standard,
     val naturalOrientation: AppDisplayNaturalOrientation = AppDisplayNaturalOrientation.Unknown,
@@ -52,6 +53,20 @@ data class AppDisplayContext(
     val usesInWindowFullscreen: Boolean
         get() = isFoldableCoverWindow &&
             naturalOrientation == AppDisplayNaturalOrientation.Landscape
+
+    /**
+     * On a book-style foldable's large inner screen, also from a split-screen or picture-in-picture
+     * window there. Some covers report the inner screen as their maximum window, so the physical
+     * display has to be large as well. A flip phone's inner screen is phone-sized and is not one.
+     */
+    val isFoldableInnerScreen: Boolean
+        get() = isKnownFoldableDevice && !isFoldableCoverWindow && listOfNotNull(
+            minOf(
+                maximumWindowWidthDp ?: currentWindowWidthDp,
+                maximumWindowHeightDp ?: currentWindowHeightDp,
+            ),
+            displayModeShortSideDp,
+        ).all { it >= LARGE_SCREEN_SMALLEST_WIDTH_DP }
 }
 
 internal data class AppDisplayContextInput(
@@ -63,6 +78,7 @@ internal data class AppDisplayContextInput(
     val displayRotation: Int? = null,
     val displayModeWidthPx: Int? = null,
     val displayModeHeightPx: Int? = null,
+    val displayModeShortSideDp: Int? = null,
     val hasCurrentFoldingFeature: Boolean = false,
     val hasHingeAngleSensor: Boolean = false,
     val isInMultiWindowMode: Boolean = false,
@@ -117,6 +133,7 @@ internal fun resolveAppDisplayContext(input: AppDisplayContextInput): AppDisplay
         maximumWindowHeightDp = input.maximumWindowHeightDp,
         displayModeWidthPx = input.displayModeWidthPx,
         displayModeHeightPx = input.displayModeHeightPx,
+        displayModeShortSideDp = input.displayModeShortSideDp,
         displayRotation = input.displayRotation,
         foldableDisplayRole = role,
         naturalOrientation = resolveDisplayNaturalOrientation(
@@ -213,6 +230,9 @@ internal fun Activity.resolveAppDisplayContext(
             displayRotation = currentDisplay?.rotation,
             displayModeWidthPx = displayMode?.physicalWidth,
             displayModeHeightPx = displayMode?.physicalHeight,
+            displayModeShortSideDp = displayMode?.let {
+                (minOf(it.physicalWidth, it.physicalHeight) / density).toInt()
+            },
             hasCurrentFoldingFeature = hasCurrentFoldingFeature,
             hasHingeAngleSensor = hasHingeAngleSensor,
             isInMultiWindowMode = isInMultiWindowMode,
