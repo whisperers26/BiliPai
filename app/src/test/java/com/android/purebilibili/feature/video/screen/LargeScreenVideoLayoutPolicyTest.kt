@@ -333,6 +333,9 @@ class LargeScreenVideoLayoutPolicyTest {
         }
         assertFalse(keeps(750f, 832f, split = true))
         assertFalse(keeps(750f, 832f, large = false))
+        // Near-square upright, but fullscreen turns these on their side and the video gets wider.
+        assertFalse(keeps(690f, 829f))
+        assertFalse(keeps(768f, 1024f))
         // Landscape tablets put the player in a narrower column; phones rotate into a wider window.
         assertFalse(keeps(1280f, 800f))
         assertFalse(keeps(411f, 915f, large = false))

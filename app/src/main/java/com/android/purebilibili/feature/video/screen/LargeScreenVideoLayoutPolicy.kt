@@ -185,20 +185,23 @@ internal fun shouldUseLargeScreenDetailRail(mode: LargeScreenVideoLayoutMode): B
 /**
  * The near-square layout's inline player is already as wide as the window, so fullscreen adds height
  * but no width. Danmaku therefore keep the inline text size there instead of the larger fullscreen
- * one. A page split around a half-open or physical hinge has a narrower inline player.
+ * one. Fullscreen may turn the window on its side, so that has to stay near-square too. A page split around a half-open or physical hinge has a narrower inline player.
  */
 internal fun shouldKeepInlineDanmakuSizeInFullscreen(
     useLargeScreenVideoLayout: Boolean,
     isSplitAroundHinge: Boolean,
     windowWidthDp: Float,
     windowHeightDp: Float,
-): Boolean = useLargeScreenVideoLayout &&
-    !isSplitAroundHinge &&
-    resolveLargeScreenVideoMetrics(
-        windowWidthDp = windowWidthDp,
-        windowHeightDp = windowHeightDp,
+): Boolean {
+    fun isNearSquare(widthDp: Float, heightDp: Float) = resolveLargeScreenVideoMetrics(
+        windowWidthDp = widthDp,
+        windowHeightDp = heightDp,
         isVerticalVideo = false,
     ).mode == LargeScreenVideoLayoutMode.AlmostSquare
+    return useLargeScreenVideoLayout && !isSplitAroundHinge &&
+        isNearSquare(windowWidthDp, windowHeightDp) &&
+        isNearSquare(windowHeightDp, windowWidthDp)
+}
 
 /**
  * A paused or finished player gives its height to the lists, as on the phone layout. Only the
