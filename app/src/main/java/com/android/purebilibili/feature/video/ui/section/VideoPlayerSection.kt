@@ -761,6 +761,7 @@ private fun VideoPlayerSectionContent(
     val playerState = state.playerState
     val uiState = state.uiState
     val isFullscreen = state.isFullscreen
+    val keepInlineDanmakuSize = state.keepInlineDanmakuSize
     val isInPipMode = state.isInPipMode
     val contentTopInset = state.contentTopInset
     val transitionEnabled = state.transitionEnabled
@@ -4757,7 +4758,7 @@ private fun VideoPlayerSectionContent(
                     AndroidView(
                         factory = { ctx ->
                             DanmakuRenderView(ctx).apply {
-                                danmakuManager.isFullscreenSurface = isFullscreen
+                                danmakuManager.isFullscreenSurface = isFullscreen && !keepInlineDanmakuSize
                                 danmakuManager.updateViewport(viewport)
                                 addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
                                     if (view.width > 0 && view.height > 0) danmakuManager.attachView(this)
@@ -4778,7 +4779,7 @@ private fun VideoPlayerSectionContent(
                             Logger.d("VideoPlayerSection") {
                                 "DanmakuView update: size=${view.width}x${view.height}, isFullscreen=$isFullscreen"
                             }
-                            danmakuManager.isFullscreenSurface = isFullscreen
+                            danmakuManager.isFullscreenSurface = isFullscreen && !keepInlineDanmakuSize
                             // 只有当视图有有效尺寸时才 re-attach
                             if (view.width > 0 && view.height > 0) {
                                 val sizeTag = "${view.width}x${view.height}"

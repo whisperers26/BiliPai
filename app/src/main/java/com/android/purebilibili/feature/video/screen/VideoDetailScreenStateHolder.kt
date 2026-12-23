@@ -1372,6 +1372,13 @@ internal fun VideoDetailScreenStateHolder(
     val largeScreenTabletopFold = if (useLargeScreenVideoLayout) {
         resolveLargeScreenTabletopFold(appWindowAdaptiveInfo)
     } else null
+    val isSplitAroundHinge = appWindowAdaptiveInfo.shouldAvoidHinge && largeScreenTabletopFold == null
+    val keepInlineDanmakuSize = shouldKeepInlineDanmakuSizeInFullscreen(
+        useLargeScreenVideoLayout = useLargeScreenVideoLayout,
+        isSplitAroundHinge = isSplitAroundHinge,
+        windowWidthDp = configuration.screenWidthDp.toFloat(),
+        windowHeightDp = configuration.screenHeightDp.toFloat(),
+    )
 
     val activity = remember { context.findActivity() }
     val isActivityInMultiWindowMode = activity?.let {
@@ -3633,6 +3640,7 @@ internal fun VideoDetailScreenStateHolder(
             inlinePlayerAlpha = layout.alpha,
             inlinePlayerScale = layout.scale,
             isFullscreen = layout.isFullscreen,
+            keepInlineDanmakuSize = keepInlineDanmakuSize,
             playerState = playerState,
             uiState = uiState,
             engagementState = engagementState,
@@ -3970,7 +3978,7 @@ internal fun VideoDetailScreenStateHolder(
                     }
                     //  📐 [大屏适配] 根据设备类型选择布局
                     if (useTabletLayout) {
-                        if (appWindowAdaptiveInfo.shouldAvoidHinge && largeScreenTabletopFold == null) {
+                        if (isSplitAroundHinge) {
                             // 半开折痕和展开后的实体铰链都按实际安全区域切分。
                             TabletVideoLayout(
                                 playerState = playerState,
