@@ -62,6 +62,18 @@ class PartResumeNoticeTimeoutTest {
         assertNull(state.notice)
     }
 
+    @Test fun aNoticeTheScreenCannotDrawYetKeepsItsFullTime() = withOwner { owner, state ->
+        owner.setPartResumeNoticeHeld(true)
+        state.value = success(notice(token = 0L))
+        elapse(PART_RESUME_NOTICE_VISIBLE_MS * 3)
+        assertEquals(notice(token = 0L), state.notice)
+        owner.setPartResumeNoticeHeld(false)
+        elapse(PART_RESUME_NOTICE_VISIBLE_MS - 1L)
+        assertEquals(notice(token = 0L), state.notice)
+        elapse(2L)
+        assertNull(state.notice)
+    }
+
     @Test fun aStateCopiedBeforeTheNoticeLeftCannotBringItBack() = withOwner { _, state ->
         val copiedEarlier = success(notice(token = 0L))
         state.value = copiedEarlier

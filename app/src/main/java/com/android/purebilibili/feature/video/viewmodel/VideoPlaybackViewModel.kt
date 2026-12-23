@@ -1450,6 +1450,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     private var pendingPlaybackResumeNotice: PlaybackResumeNotice? = null
     private var initialPartResumeNoticeCid: Long = 0L
     private var dismissedPartResumeNoticeToken: Long = -1L
+    private val partResumeNoticeHeld = MutableStateFlow(false)
     private val videoLoadTimeline = VideoLoadTimeline(android.os.SystemClock::elapsedRealtime)
 
     private fun logVideoLoadStage(stage: VideoLoadStage, requestToken: Long) {
@@ -8235,6 +8236,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         playbackCoordinator.dismissResumeSuggestion()
     }
 
+    /** 界面还没能画出「上次看到第 N P」提示（竖屏页等待首帧）时暂停计时，能展示后再给完整时长。 */
+    fun setPartResumeNoticeHeld(held: Boolean) {
+        partResumeNoticeHeld.value = held
+    }
+
     /** 关闭「上次看到第 N P」提示（点击跳转、左滑移除或展示到时后调用）。 */
     fun dismissPartResumeNotice() {
         val current = _uiState.value as? VideoPlaybackUiState.Success ?: return
@@ -9917,11 +9923,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         // 暂时离开界面时不会重新计时，新提示则重新获得完整时长。
         viewModelScope.launch {
             _uiState.map { (it as? VideoPlaybackUiState.Success)?.partResumeNotice }
+                .combine(partResumeNoticeHeld) { notice, held -> notice to held }
                 .distinctUntilChanged()
-                .collectLatest { notice ->
+                .collectLatest { (notice, held) ->
                     if (notice == null) return@collectLatest
                     // 旧状态副本带回的已关闭提示立即移除，不再展示一轮。
                     if (notice.requestToken != dismissedPartResumeNoticeToken) {
+                        if (held) return@collectLatest
                         delay(PART_RESUME_NOTICE_VISIBLE_MS)
                     }
                     dismissPartResumeNotice()

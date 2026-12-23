@@ -3575,9 +3575,16 @@ private fun VideoPageItem(
         }
 
         val partResumeNotice = currentSuccess?.partResumeNotice
-        if (partResumeNotice != null && partResumeNotice.bvid == bvid &&
-            isCurrentPage && isPlayerReadyForThisVideo && isPlayerSurfaceReady &&
-            hasRenderedFirstFrame && !isLoading &&
+            ?.takeIf { it.bvid == bvid && isCurrentPage }
+        val canShowPartResumeNotice = isPlayerReadyForThisVideo && isPlayerSurfaceReady &&
+            hasRenderedFirstFrame && !isLoading
+        // 首帧前提示还画不出来：先暂停它的计时，否则慢启动会在展示前就把时长用完。
+        val partResumeNoticeWaiting = partResumeNotice != null && !canShowPartResumeNotice
+        DisposableEffect(partResumeNoticeWaiting, viewModel) {
+            if (partResumeNoticeWaiting) viewModel.setPartResumeNoticeHeld(true)
+            onDispose { if (partResumeNoticeWaiting) viewModel.setPartResumeNoticeHeld(false) }
+        }
+        if (partResumeNotice != null && canShowPartResumeNotice &&
             !isInPipMode && !portraitScreenLocked
         ) {
             com.android.purebilibili.feature.video.ui.section.PartResumeNoticeChip(
