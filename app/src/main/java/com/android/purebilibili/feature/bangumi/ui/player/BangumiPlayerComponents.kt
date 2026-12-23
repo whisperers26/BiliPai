@@ -139,6 +139,8 @@ fun BangumiPlayerView(
     modifier: Modifier = Modifier,
     features: BangumiPlayerFeatures = BangumiPlayerFeatures(),
     isFullscreen: Boolean = false,
+    /** Fullscreen is no wider than the inline player here, so danmaku keep its text size. */
+    keepInlineDanmakuSize: Boolean = false,
     currentQuality: Int = 0,
     acceptQuality: List<Int> = emptyList(),
     acceptDescription: List<String> = emptyList(),
@@ -744,14 +746,14 @@ fun BangumiPlayerView(
                 AndroidView(
                     factory = { ctx ->
                         DanmakuRenderView(ctx).apply {
-                            danmakuManager.isFullscreenSurface = isFullscreen
+                            danmakuManager.isFullscreenSurface = isFullscreen && !keepInlineDanmakuSize
                             setBackgroundColor(android.graphics.Color.TRANSPARENT)
                             android.util.Log.w("BangumiPlayer", "🎯 DanmakuView factory: creating new view")
                             danmakuManager.attachView(this)
                         }
                     },
                     update = { view ->
-                        danmakuManager.isFullscreenSurface = isFullscreen
+                        danmakuManager.isFullscreenSurface = isFullscreen && !keepInlineDanmakuSize
                         if (view.width > 0 && view.height > 0) {
                             val sizeTag = "${view.width}x${view.height}"
                             if (view.tag != sizeTag) {
@@ -879,6 +881,7 @@ fun BangumiPlayerView(
             isVisible = showControls && gestureMode == BangumiGestureMode.None && !features.isInPipMode,
             onToggleVisible = { showControls = !showControls },
             isFullscreen = isFullscreen,
+            keepInlineDanmakuSize = keepInlineDanmakuSize,
             isScreenLocked = isScreenLocked,
             onLockToggle = { isScreenLocked = !isScreenLocked },
             currentQuality = currentQuality,
