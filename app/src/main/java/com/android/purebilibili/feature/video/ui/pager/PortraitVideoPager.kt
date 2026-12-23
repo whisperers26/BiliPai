@@ -9,7 +9,9 @@ import com.android.purebilibili.feature.video.ui.gesture.detectPlayerTapGestures
 import com.android.purebilibili.feature.video.danmaku.resolvePortraitDanmakuUpperRegion
 import com.android.purebilibili.feature.video.danmaku.resolveDanmakuLayerLineHeightPx
 import com.android.purebilibili.feature.video.danmaku.resolveDanmakuTextSizePx
+import com.android.purebilibili.feature.video.danmaku.danmakuSettingsFlow
 import com.android.purebilibili.feature.video.ui.section.DanmakuViewportHost
+import com.android.purebilibili.feature.video.ui.section.resolveDanmakuFontScaleScope
 
 import com.android.purebilibili.data.repository.playableVideoQualityIds
 import com.android.purebilibili.data.repository.advertisedVideoQualityIds
@@ -310,6 +312,8 @@ fun PortraitVideoPager(
      * 进度条 / 下一集提示）在小窗里既不可用也不该跟随缩放，因此整体不合成。
      */
     isInPipMode: Boolean = false,
+    /** The inline player is as wide as this one, so danmaku keep its text size. */
+    keepInlineDanmakuSize: Boolean = false,
     initialStartPositionMs: Long = 0L,
     /**
      * 竖屏流进度同步：(bvid, positionMs, cid, coverUrl)。
@@ -493,9 +497,10 @@ fun PortraitVideoPager(
     val loadedDanmakuSettings by produceState<DanmakuSettings?>(
         initialValue = null,
         context,
-        danmakuScope
+        danmakuScope,
+        keepInlineDanmakuSize
     ) {
-        SettingsManager.getDanmakuSettings(context, danmakuScope).collect { value = it }
+        danmakuSettingsFlow(context, danmakuScope, keepInlineDanmakuSize).collect { value = it }
     }
     val danmakuSettingsLoaded = loadedDanmakuSettings != null
     val danmakuSettings = loadedDanmakuSettings ?: DanmakuSettings()
@@ -1965,6 +1970,7 @@ fun PortraitVideoPager(
                 useTextureSurfaceForNavigation = useTextureSurfaceForNavigation,
                 isPlayerSurfaceReady = isPlayerSurfaceReady,
                 isInPipMode = isInPipMode,
+                keepInlineDanmakuSize = keepInlineDanmakuSize,
                 entryTransitionInProgress = entryTransitionInProgress,
                 currentPlayingBvid = currentPlayingBvid, // [修复] 传递当前播放的 BVID 用于校验
                 currentPlayingCid = currentPlayingCid,
@@ -2219,6 +2225,7 @@ private fun VideoPageItem(
     isPlayerSurfaceReady: Boolean,
     /** 系统小窗：只保留播放面与弹幕（受「小窗和画中画中不显示弹幕」约束）。 */
     isInPipMode: Boolean = false,
+    keepInlineDanmakuSize: Boolean = false,
     entryTransitionInProgress: Boolean = false,
     currentPlayingBvid: String?, // [新增]
     currentPlayingCid: Long,
@@ -2391,8 +2398,9 @@ private fun VideoPageItem(
     val portraitViewPoints by viewModel.viewPoints.collectAsStateWithLifecycle()
     val portraitPbpData by viewModel.pbpProgressData.collectAsStateWithLifecycle()
     val portraitDanmakuScope = DanmakuSettingsScope.LANDSCAPE
-    val portraitDanmakuSettings by SettingsManager.getDanmakuSettings(context, portraitDanmakuScope)
-        .collectAsStateWithLifecycle(initialValue = DanmakuSettings())
+    val portraitDanmakuSettings by remember(context, portraitDanmakuScope, keepInlineDanmakuSize) {
+        danmakuSettingsFlow(context, portraitDanmakuScope, keepInlineDanmakuSize)
+    }.collectAsStateWithLifecycle(initialValue = DanmakuSettings())
     val portraitCodec by viewModel.videoCodecPreference.collectAsStateWithLifecycle()
     val portraitSecondCodec by viewModel.videoSecondCodecPreference.collectAsStateWithLifecycle()
     val portraitPlayMode by PlaylistManager.playMode.collectAsStateWithLifecycle()
@@ -3911,6 +3919,7 @@ private fun VideoPageItem(
             }
         }
         val portraitOverlayState = com.android.purebilibili.feature.video.ui.overlay.VideoPlayerOverlayState(
+                keepInlineDanmakuSize = keepInlineDanmakuSize,
                 player = exoPlayer,
                 title = title,
                 playerDiagnosticLoggingEnabled = diagnosticLoggingEnabled && isCurrentPage &&
@@ -4160,7 +4169,7 @@ private fun VideoPageItem(
                     }
                 },
                 onDanmakuOpacityChange = { scope.launch { SettingsManager.setDanmakuOpacity(context, it, portraitDanmakuScope) } },
-                onDanmakuFontScaleChange = { scope.launch { SettingsManager.setDanmakuFontScale(context, it, portraitDanmakuScope) } },
+                onDanmakuFontScaleChange = { scope.launch { SettingsManager.setDanmakuFontScale(context, it, resolveDanmakuFontScaleScope(portraitDanmakuScope, keepInlineDanmakuSize)) } },
                 onDanmakuFontWeightChange = { scope.launch { SettingsManager.setDanmakuFontWeight(context, it, portraitDanmakuScope) } },
                 onDanmakuSpeedChange = { scope.launch { SettingsManager.setDanmakuSpeed(context, it, portraitDanmakuScope) } },
                 onDanmakuDisplayAreaChange = { scope.launch { SettingsManager.setDanmakuArea(context, it, portraitDanmakuScope) } },
