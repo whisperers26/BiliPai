@@ -303,14 +303,61 @@ class LargeScreenVideoLayoutPolicyTest {
     fun galaxyFoldInnerRailInfoPageFitsTitleOwnerRowOverHorizontalRelatedCards() {
         // 752dp window minus the rail and its 1dp divider.
         val infoPageWidthDp = 752f - LARGE_SCREEN_DETAIL_RAIL_WIDTH_DP - 1f
-        // The title keeps more of the header row than the owner block beside it.
-        assertTrue(infoPageWidthDp - VIDEO_INFO_HEADER_OWNER_WIDTH_DP > VIDEO_INFO_HEADER_OWNER_WIDTH_DP)
+        // The title keeps more of the header row than the owner block and danmaku buttons beside it.
+        assertTrue(
+            infoPageWidthDp - VIDEO_INFO_HEADER_OWNER_WIDTH_DP - VIDEO_INFO_HEADER_DANMAKU_ACTION_SIZE_DP >
+                VIDEO_INFO_HEADER_OWNER_WIDTH_DP,
+        )
         // Recommendations span the page, minus the list's 8dp and the card row's 6dp side padding.
         assertTrue(
             infoPageWidthDp - 16f - 12f >=
                 com.android.purebilibili.feature.video.ui.components.RELATED_VIDEO_HORIZONTAL_MIN_WIDTH_DP,
         )
         assertTrue(LARGE_SCREEN_DETAIL_RAIL_HEADER_MAX_HEIGHT_FRACTION in 0.3f..0.6f)
+    }
+
+    @Test
+    fun infoHeaderOwnerNeverTakesMoreRoomThanTheTitle() {
+        // Near-square windows from a resized pop-up to the Galaxy Z Fold inner display.
+        listOf(557f, 665f, 752f).forEach { windowWidthDp ->
+            // The info page minus the header's own 12dp side padding.
+            val rowWidthDp = windowWidthDp - LARGE_SCREEN_DETAIL_RAIL_WIDTH_DP - 1f - 24f
+            val ownerWidthDp = resolveVideoInfoHeaderOwnerWidthDp(rowWidthDp)
+            val titleWidthDp = rowWidthDp - VIDEO_INFO_HEADER_OWNER_GAP_DP - ownerWidthDp -
+                VIDEO_INFO_HEADER_DANMAKU_ACTION_SIZE_DP
+            assertTrue(titleWidthDp >= ownerWidthDp, "window=$windowWidthDp title=$titleWidthDp owner=$ownerWidthDp")
+        }
+        // The full inner display keeps the owner block at its usual width.
+        assertEquals(
+            VIDEO_INFO_HEADER_OWNER_WIDTH_DP,
+            resolveVideoInfoHeaderOwnerWidthDp(752f - LARGE_SCREEN_DETAIL_RAIL_WIDTH_DP - 1f - 24f),
+        )
+        assertEquals(0f, resolveVideoInfoHeaderOwnerWidthDp(40f))
+    }
+
+    @Test
+    fun infoHeaderStacksDanmakuToggleOverSendRightOfTheOwner() {
+        val source = java.io.File(
+            "src/main/java/com/android/purebilibili/feature/video/screen/TabletVideoLayout.kt",
+        ).readText().replace("\r\n", "\n")
+        val trailing = source.substringAfter("            headerTrailingContent = {")
+            .substringBefore("\n            },")
+        val owner = trailing.indexOf("UpInfoSection(")
+        val actions = trailing.indexOf("VideoInfoHeaderDanmakuActions(")
+        assertTrue(owner >= 0 && actions > owner)
+
+        val stack = source.substringAfter("private fun VideoInfoHeaderDanmakuActions(")
+            .substringBefore("\n}\n")
+        val toggle = stack.indexOf("NativeDanmakuToggleButton(")
+        val send = stack.indexOf("PiliPlusDanmakuSendIcon(")
+        assertTrue(stack.contains("    Column("))
+        assertTrue(toggle >= 0 && send > toggle)
+
+        val headerCall = source.substringAfter("if (layout == TabletVideoInfoLayout.Header) VideoInfoHeaderSection(")
+            .substringBefore(") else ScrollableVideoInfoSection(")
+        assertTrue(headerCall.contains("danmakuEnabled = danmakuEnabled"))
+        assertTrue(headerCall.contains("onDanmakuToggle = onDanmakuToggle"))
+        assertTrue(headerCall.contains("onDanmakuSendClick = onDanmakuSendClick"))
     }
 
     @Test

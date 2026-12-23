@@ -727,7 +727,9 @@ fun VideoTitleWithDesc(
                             AppText(
                                 text = FormatUtils.formatStat(info.stat.view.toLong()),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AppContentColors.secondaryText()
+                                color = AppContentColors.secondaryText(),
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
 
@@ -766,7 +768,9 @@ fun VideoTitleWithDesc(
                             AppText(
                                 text = FormatUtils.formatStat(info.stat.danmaku.toLong()),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AppContentColors.secondaryText()
+                                color = AppContentColors.secondaryText(),
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
 
