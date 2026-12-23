@@ -865,12 +865,12 @@ private fun MiniPlayerSessionOverlay(
                         factory = { ctx ->
                             com.android.purebilibili.feature.video.ui.components.createVideoPlayerView(ctx, useTextureSurface).apply {
                                 playerViewRef[0] = this
-                                this.player = exoPlayer
+                                bindMiniPlayerVideoOutput(this, exoPlayer, hostLifecycleStarted)
                                 useController = false
                                 setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                             }
                         },
-                        update = { view -> view.player = exoPlayer },
+                        update = { view -> bindMiniPlayerVideoOutput(view, exoPlayer, hostLifecycleStarted) },
                         onRelease = { view ->
                             if (playerViewRef[0] === view) playerViewRef[0] = null
                             view.player = null
