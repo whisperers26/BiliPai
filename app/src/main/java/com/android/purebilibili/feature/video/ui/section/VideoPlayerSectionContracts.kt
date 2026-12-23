@@ -28,6 +28,8 @@ internal data class VideoPlayerSectionState(
     val uiState: VideoPlaybackUiState,
     val engagementState: com.android.purebilibili.feature.video.viewmodel.VideoEngagementUiState? = null,
     val isFullscreen: Boolean = false,
+    /** Fullscreen is no wider than the inline player here, so danmaku keep the inline text size. */
+    val keepInlineDanmakuSize: Boolean = false,
     val isInPipMode: Boolean = false,
     val contentTopInset: Dp = 0.dp,
     val transitionEnabled: Boolean = true,

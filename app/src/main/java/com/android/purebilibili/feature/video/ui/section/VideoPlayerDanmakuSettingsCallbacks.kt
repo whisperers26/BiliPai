@@ -14,6 +14,7 @@ internal fun VideoPlayerOverlayActions.withPlayerDanmakuSettingsCallbacks(
     danmakuManager: DanmakuManager,
     danmakuEnabled: Boolean,
     activeDanmakuScope: DanmakuSettingsScope,
+    danmakuFontScaleScope: DanmakuSettingsScope,
     cloudSyncSettings: DanmakuCloudSyncSettings,
     launchSettingsWrite: (suspend () -> Unit) -> Unit,
     onQueueCloudSync: (DanmakuCloudSyncSettings) -> Unit,
@@ -57,7 +58,7 @@ internal fun VideoPlayerOverlayActions.withPlayerDanmakuSettingsCallbacks(
             SettingsManager.setDanmakuFontScale(
                 context,
                 value,
-                activeDanmakuScope
+                danmakuFontScaleScope
             )
         }
         onQueueCloudSync(cloudSyncSettings.copy(fontScale = value))

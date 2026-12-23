@@ -554,6 +554,12 @@ internal fun resolveVideoPlayerDanmakuSettingsScope(
     )
 }
 
+/** Where the danmaku font scale is read and saved; every other danmaku setting follows [activeScope]. */
+internal fun resolveDanmakuFontScaleScope(
+    activeScope: DanmakuSettingsScope,
+    keepInlineDanmakuSize: Boolean,
+): DanmakuSettingsScope = if (keepInlineDanmakuSize) DanmakuSettingsScope.PORTRAIT else activeScope
+
 internal fun resolveHorizontalSeekDeltaMs(
     isFullscreen: Boolean,
     fullscreenSwipeSeekEnabled: Boolean,

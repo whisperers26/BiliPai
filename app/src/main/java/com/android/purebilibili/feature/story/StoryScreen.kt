@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
+import com.android.purebilibili.feature.video.screen.rememberKeepInlineDanmakuSize
 import com.android.purebilibili.feature.video.ui.pager.PortraitVideoPager
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackViewModel
 import com.android.purebilibili.feature.video.viewmodel.VideoEngagementEvent
@@ -140,6 +141,7 @@ fun StoryScreen(
                     onLoadMoreRecommendations = viewModel::loadMoreStories,
                     onlyVerticalRecommendations = onlyVerticalRecommendations,
                     isActive = isActive,
+                    keepInlineDanmakuSize = rememberKeepInlineDanmakuSize(),
                     onBack = onBack,
                     onHomeClick = onBack,
                     onVideoChange = { bvid ->

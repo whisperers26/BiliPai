@@ -107,6 +107,8 @@ data class VideoPlayerOverlayState(
     val portraitDanmakuDisplayAreaMode: PortraitDanmakuDisplayAreaMode =
         PortraitDanmakuDisplayAreaMode.SCREEN_TOP,
     val danmakuSettingsScope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT,
+    /** Inline and fullscreen share one danmaku size, so the settings offer a single size slider. */
+    val keepInlineDanmakuSize: Boolean = false,
     val showDanmakuSyncSection: Boolean = false,
     val danmakuCloudSyncEnabled: Boolean = true,
     val danmakuSyncUiState: DanmakuCloudSyncUiState = DanmakuCloudSyncUiState(),

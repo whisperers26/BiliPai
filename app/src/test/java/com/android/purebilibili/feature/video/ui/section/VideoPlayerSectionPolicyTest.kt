@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.video.ui.section
 
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackParameters
+import com.android.purebilibili.core.store.DanmakuSettingsScope
 import com.android.purebilibili.feature.video.playback.session.PlaybackSeekSessionState
 import com.android.purebilibili.feature.video.playback.session.startPlaybackSeekInteraction
 import com.android.purebilibili.feature.video.playback.session.syncPlaybackSeekSession
@@ -480,6 +481,20 @@ class VideoPlayerSectionPolicyTest {
                 playbackState = Player.STATE_ENDED
             )
         )
+    }
+
+    @Test
+    fun `keeping the inline danmaku size shares only the font scale scope`() {
+        listOf(DanmakuSettingsScope.PORTRAIT, DanmakuSettingsScope.LANDSCAPE).forEach { active ->
+            assertEquals(
+                DanmakuSettingsScope.PORTRAIT,
+                resolveDanmakuFontScaleScope(activeScope = active, keepInlineDanmakuSize = true),
+            )
+            assertEquals(
+                active,
+                resolveDanmakuFontScaleScope(activeScope = active, keepInlineDanmakuSize = false),
+            )
+        }
     }
 
     @Test

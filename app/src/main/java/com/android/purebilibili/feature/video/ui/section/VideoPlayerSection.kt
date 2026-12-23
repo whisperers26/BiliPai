@@ -761,6 +761,7 @@ private fun VideoPlayerSectionContent(
     val playerState = state.playerState
     val uiState = state.uiState
     val isFullscreen = state.isFullscreen
+    val keepInlineDanmakuSize = state.keepInlineDanmakuSize
     val isInPipMode = state.isInPipMode
     val contentTopInset = state.contentTopInset
     val transitionEnabled = state.transitionEnabled
@@ -3125,12 +3126,17 @@ private fun VideoPlayerSectionContent(
             )
         }
 
-        val danmakuSettings by com.android.purebilibili.core.store.SettingsManager
-            .getDanmakuSettings(context, activeDanmakuScope)
-            .collectAsStateWithLifecycle(
-                initialValue = com.android.purebilibili.core.store.DanmakuSettings(),
-                lifecycle = lifecycleOwner.lifecycle
+        val danmakuFontScaleScope = resolveDanmakuFontScaleScope(activeDanmakuScope, keepInlineDanmakuSize)
+        val danmakuSettings by remember(context, activeDanmakuScope, keepInlineDanmakuSize) {
+            com.android.purebilibili.feature.video.danmaku.danmakuSettingsFlow(
+                context,
+                activeDanmakuScope,
+                keepInlineDanmakuSize,
             )
+        }.collectAsStateWithLifecycle(
+            initialValue = com.android.purebilibili.core.store.DanmakuSettings(),
+            lifecycle = lifecycleOwner.lifecycle
+        )
         val danmakuEnabled = danmakuSettings.enabled
         com.android.purebilibili.core.ui.performance.VideoSurfaceFrameRateVoteEffect(
             player = playerState.player,
@@ -4757,7 +4763,7 @@ private fun VideoPlayerSectionContent(
                     AndroidView(
                         factory = { ctx ->
                             DanmakuRenderView(ctx).apply {
-                                danmakuManager.isFullscreenSurface = isFullscreen
+                                danmakuManager.isFullscreenSurface = isFullscreen && !keepInlineDanmakuSize
                                 danmakuManager.updateViewport(viewport)
                                 addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
                                     if (view.width > 0 && view.height > 0) danmakuManager.attachView(this)
@@ -4778,7 +4784,7 @@ private fun VideoPlayerSectionContent(
                             Logger.d("VideoPlayerSection") {
                                 "DanmakuView update: size=${view.width}x${view.height}, isFullscreen=$isFullscreen"
                             }
-                            danmakuManager.isFullscreenSurface = isFullscreen
+                            danmakuManager.isFullscreenSurface = isFullscreen && !keepInlineDanmakuSize
                             // 只有当视图有有效尺寸时才 re-attach
                             if (view.width > 0 && view.height > 0) {
                                 val sizeTag = "${view.width}x${view.height}"
@@ -5549,6 +5555,7 @@ private fun VideoPlayerSectionContent(
                     danmakuFullscreenPanelWidthMode = danmakuFullscreenPanelWidthMode,
                     portraitDanmakuDisplayAreaMode = portraitDanmakuDisplayAreaMode,
                     danmakuSettingsScope = activeDanmakuScope,
+                    keepInlineDanmakuSize = keepInlineDanmakuSize,
                     showDanmakuSyncSection = isLoggedIn,
                     danmakuCloudSyncEnabled = danmakuCloudSyncEnabled,
                     danmakuSyncUiState = danmakuCloudSyncUiState,
@@ -5838,6 +5845,7 @@ private fun VideoPlayerSectionContent(
                     danmakuManager = danmakuManager,
                     danmakuEnabled = danmakuEnabled,
                     activeDanmakuScope = activeDanmakuScope,
+                    danmakuFontScaleScope = danmakuFontScaleScope,
                     cloudSyncSettings = buildDanmakuCloudSyncSettings(),
                     launchSettingsWrite = { write ->
                         scope.launch { write() }
