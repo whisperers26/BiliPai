@@ -8021,7 +8021,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             switchableQualityIds = result.switchableQualityIds,
                             wasFallback = result.wasFallback,
                             currentPos = currentPos,
-                            playWhenReady = playWhenReadyAfterSwitch,
+                            // Read now, because the video may have been paused or left while the quality loaded.
+                            playWhenReady = exoPlayer?.let {
+                                resolvePlaybackIntentForSourceReplacement(it.playWhenReady, it.isPlaying)
+                            } ?: playWhenReadyAfterSwitch,
                             playbackQualityMode = playbackQualityMode
                         ),
                         reason = QualityChangeReason.USER_EXPLICIT,

@@ -219,6 +219,27 @@ class VideoPlaybackViewModelReturnRestoreTest {
         }
     }
 
+    @Test fun pauseWhileAQualityLoadsCounts() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            answerHdrWith(HDR_LINKS, afterMs = 2_000L)
+            val newPlayer = loadingPlayer()
+            var playWhenReady = false
+            every { newPlayer.playWhenReady } answers { playWhenReady }
+            every { newPlayer.playWhenReady = any() } answers { playWhenReady = firstArg() }
+            every { newPlayer.play() } answers { playWhenReady = true }
+            returnToNewPlayer(owner, newPlayer)
+
+            owner.chooseHdr()
+            runCurrent()
+            newPlayer.playWhenReady = false
+            advanceTimeBy(2_001L)
+
+            assertEquals(125, (owner.uiState.value as VideoPlaybackUiState.Success).currentQuality)
+            assertFalse(playWhenReady)
+        }
+    }
+
     @Test fun audioQualityChosenWhileTheLinksAreFetchedKeepsThePosition() = runTest(dispatcher) {
         withLoadedPage(EXPIRED_URL) { owner, releasedPlayer ->
             every { releasedPlayer.currentPosition } returns 90_000L
