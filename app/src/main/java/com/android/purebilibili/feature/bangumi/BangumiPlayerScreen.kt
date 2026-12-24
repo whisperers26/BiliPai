@@ -69,6 +69,7 @@ import com.android.purebilibili.core.ui.setWindowStatusBarColor
 import com.android.purebilibili.feature.video.danmaku.rememberDanmakuManager
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.player.PlaylistItem
+import com.android.purebilibili.feature.video.player.rememberPagePlaybackSession
 import com.android.purebilibili.feature.video.handoff.PlaybackHandoffRegistry
 import com.android.purebilibili.feature.video.ui.components.CoinDialog
 import com.android.purebilibili.feature.video.viewmodel.CommentSortMode
@@ -263,12 +264,13 @@ fun BangumiPlayerScreen(
                     )
             )
             .build()
-            .apply {
-                playWhenReady = true
-            }
     }
     val miniPlayerManager = remember(context) {
         MiniPlayerManager.getInstance(context.applicationContext)
+    }
+    val pageSession = rememberPagePlaybackSession(miniPlayerManager, exoPlayer)
+    LaunchedEffect(pageSession, pageSession.claimGeneration) {
+        if (pageSession.mayRegisterSession) miniPlayerManager.beginBangumiPlayback(exoPlayer)
     }
 
     DisposableEffect(miniPlayerManager, viewModel) {
@@ -365,8 +367,9 @@ fun BangumiPlayerScreen(
 
     // 附加播放器到 ViewModel 并加载番剧
     // 使用同一个 LaunchedEffect 确保顺序执行，避免竞态条件
-    LaunchedEffect(exoPlayer, seasonId, epId, resumePositionMs, isCourse, preferredAid) {
-        miniPlayerManager.beginBangumiPlayback(exoPlayer)
+    LaunchedEffect(exoPlayer, seasonId, epId, resumePositionMs, isCourse, preferredAid, pageSession.hasReachedTop) {
+        // Loading also starts playback, so a page rebuilt under another one waits until it is on top.
+        if (!pageSession.hasReachedTop) return@LaunchedEffect
         // 先附加播放器
         viewModel.attachPlayer(exoPlayer)
         // 然后加载番剧
@@ -379,7 +382,12 @@ fun BangumiPlayerScreen(
         )
     }
 
-    LaunchedEffect(exoPlayer, successState?.currentEpisode?.id, successState?.seasonDetail?.title) {
+    LaunchedEffect(
+        exoPlayer,
+        successState?.currentEpisode?.id,
+        successState?.seasonDetail?.title,
+        pageSession.claimGeneration,
+    ) {
         val state = successState ?: return@LaunchedEffect
         miniPlayerManager.updateBangumiPlaybackMetadata(
             expectedPlayer = exoPlayer,
@@ -646,7 +654,6 @@ fun BangumiPlayerScreen(
 
         onDispose {
             miniPlayerManager.endBangumiPlayback(exoPlayer)
-            exoPlayer.release()
             //  恢复默认方向，避免离开播放器后卡在横屏
             context.findActivity()?.applyPlayerRequestedOrientation(
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,

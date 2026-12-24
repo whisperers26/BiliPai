@@ -1,5 +1,6 @@
 package com.android.purebilibili.navigation
 
+import com.android.purebilibili.navigation3.BiliPaiNavKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -250,4 +251,14 @@ class AppNavigationPlaybackPolicyTest {
         )
     }
 
+    @Test
+    fun closingVideoYieldsToPagesThatResumeTheirOwnPlayback() {
+        assertTrue(returnsToPageWithOwnPlayback(BiliPaiNavKey.VideoDetail(bvid = "BV_parent")))
+        assertTrue(returnsToPageWithOwnPlayback(BiliPaiNavKey.Live(roomId = "1")))
+        assertTrue(returnsToPageWithOwnPlayback(BiliPaiNavKey.BangumiPlayer(seasonId = 1L, epId = 2L)))
+        // The mini window or now-playing bar may take the video over everywhere else.
+        assertFalse(returnsToPageWithOwnPlayback(BiliPaiNavKey.Space(mid = 1L)))
+        assertFalse(returnsToPageWithOwnPlayback(BiliPaiNavKey.MainHost))
+        assertFalse(returnsToPageWithOwnPlayback(null))
+    }
 }

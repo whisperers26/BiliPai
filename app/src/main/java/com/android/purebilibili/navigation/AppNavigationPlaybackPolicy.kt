@@ -66,6 +66,12 @@ internal fun isVideoCardReturnTargetRoute(route: String?): Boolean {
         routeBase.startsWith("space/")
 }
 
+/** The page a closing video returns to plays on its own, so the video must not live on in a mini window or bar. */
+internal fun returnsToPageWithOwnPlayback(targetKey: BiliPaiNavKey?): Boolean =
+    targetKey is BiliPaiNavKey.VideoDetail ||
+        targetKey is BiliPaiNavKey.Live ||
+        targetKey is BiliPaiNavKey.BangumiPlayer
+
 internal fun shouldMarkNavigationLeaveBeforeVideoExit(
     isMiniMode: Boolean
 ): Boolean = !isMiniMode

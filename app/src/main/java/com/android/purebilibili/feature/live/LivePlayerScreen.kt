@@ -133,6 +133,7 @@ import com.android.purebilibili.feature.video.ui.overlay.LiveDanmakuOverlay
 import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
 import com.android.purebilibili.feature.video.ui.components.resolveVideoViewportLayout
 import com.android.purebilibili.feature.video.player.PlayerKeyAction
+import com.android.purebilibili.feature.video.player.rememberPagePlaybackSession
 import com.android.purebilibili.feature.video.player.resolvePlayerKeyAction
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
@@ -619,8 +620,9 @@ private fun LiveRoomScreen(
                 /* handleAudioFocus= */ handleAudioFocus,
             )
             .setHandleAudioBecomingNoisy(true)
-            .build().apply { playWhenReady = true }
+            .build()
     }
+    val pageSession = rememberPagePlaybackSession(miniPlayerManager, exoPlayer)
     com.android.purebilibili.feature.video.screen.VideoDetailKeepScreenOnEffect(
         window = activity?.window,
         player = exoPlayer,
@@ -708,7 +710,10 @@ private fun LiveRoomScreen(
     // 📺 [新增] 将播放器注册到 MiniPlayerManager
     val liveCover = liveCoverForUi
     val liveTitle = liveRoomTitle
-    LaunchedEffect(exoPlayer, liveCover, liveTitle, uname) {
+    LaunchedEffect(exoPlayer, liveCover, liveTitle, uname, pageSession.claimGeneration) {
+        if (!pageSession.mayRegisterSession) return@LaunchedEffect
+        // Taking the session back ends the closing video's navigation exit.
+        miniPlayerManager.resetNavigationFlag()
         miniPlayerManager.setLiveInfo(
             roomId = bilibiliRoomId,
             title = liveTitle,
@@ -805,7 +810,9 @@ private fun LiveRoomScreen(
     }
 
     // 播放 URL 管理
-    LaunchedEffect(siteId, roomId) {
+    LaunchedEffect(siteId, roomId, pageSession.hasReachedTop) {
+        // A page rebuilt under another one waits: stream links and watch reports only make sense once it plays.
+        if (!pageSession.hasReachedTop) return@LaunchedEffect
         val savedQuality = SettingsManager.getLivePreferredQuality(
             context, com.android.purebilibili.core.util.NetworkUtils.isWifi(context),
         ).first()
@@ -813,7 +820,8 @@ private fun LiveRoomScreen(
     }
     // 刷新地址即使返回相同 URL，也需要重新 prepare 已失败的播放源。
     val playUrl = (uiState as? LivePlayerState.Success)?.playUrl
-    LaunchedEffect(exoPlayer, playUrl, successState?.playbackRevision) {
+    LaunchedEffect(exoPlayer, playUrl, successState?.playbackRevision, pageSession.hasReachedTop) {
+        if (!pageSession.hasReachedTop) return@LaunchedEffect
         if (!playUrl.isNullOrEmpty()) {
             CrashReporter.markLivePlaybackStage("prepare_media_source")
             try {
@@ -934,13 +942,6 @@ private fun LiveRoomScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             playerViewRef = null
-            // 📺 [修改] 仅当 MiniPlayerManager 未持有该播放器时才释放
-            if (!miniPlayerManager.isPlayerManaged(exoPlayer)) {
-                exoPlayer.release()
-                Logger.d(TAG, "📺 播放器未被小窗持有，释放")
-            } else {
-                Logger.d(TAG, "📺 播放器被小窗持有，保留")
-            }
             activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             activity?.applyPlayerRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
             viewModel.pauseLiveHeartbeat()
