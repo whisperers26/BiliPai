@@ -984,6 +984,7 @@ class VideoPlaybackUseCase(
         currentPos: Long,
         playbackQualityMode: PlaybackQualityMode = PlaybackQualityMode.AUTO,
         audioQualityPreference: Int = -1, // [新增] 传入音频偏好
+        audioLang: String? = null,
         playbackSpeed: Float = exoPlayer?.playbackParameters?.speed ?: 1.0f,
         videoCodecPreference: String = "hev1",
         videoSecondCodecPreference: String = "avc1",
@@ -1005,7 +1006,7 @@ class VideoPlaybackUseCase(
             playbackQualityMode
         }
         
-        val playUrlData = VideoRepository.getPlayUrlData(bvid, cid, qualityId) ?: run {
+        val playUrlData = VideoRepository.getPlayUrlData(bvid, cid, qualityId, audioLang) ?: run {
             Logger.d("VideoPlaybackUseCase", " getPlayUrlData returned null")
             return null
         }

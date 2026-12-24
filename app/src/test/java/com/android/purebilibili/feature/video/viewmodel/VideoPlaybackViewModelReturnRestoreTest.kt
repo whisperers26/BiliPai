@@ -189,6 +189,19 @@ class VideoPlaybackViewModelReturnRestoreTest {
         }
     }
 
+    @Test fun qualityChangeKeepsTheAudioLanguage() = runTest(dispatcher) {
+        withLoadedPage { owner, _ ->
+            answerHdrWith(HDR_LINKS)
+            owner.setPlaybackPreparationAllowed(true)
+            owner.reload()
+
+            owner.chooseHdr()
+            runCurrent()
+
+            coVerify(exactly = 1) { VideoRepository.getPlayUrlData(BVID, CID, 125, "en") }
+        }
+    }
+
     @Test fun pauseWhileTheLinksAreFetchedCounts() = runTest(dispatcher) {
         withLoadedPage(EXPIRED_URL) { owner, _ ->
             answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
@@ -253,6 +266,20 @@ class VideoPlaybackViewModelReturnRestoreTest {
 
             verify { player.seekTo(120_000L) }
         }
+    }
+
+    private fun answerHdrWith(data: PlayUrlData?, afterMs: Long = 0L) = coEvery {
+        VideoRepository.getPlayUrlData(BVID, CID, 125, any())
+    } coAnswers {
+        delay(afterMs)
+        data
+    }
+
+    private fun VideoPlaybackViewModel.chooseHdr(cached: List<DashVideo> = emptyList()) {
+        show((uiState.value as VideoPlaybackUiState.Success).copy(
+            isLoggedIn = true, isVip = true, qualityIds = listOf(125, 32), cachedDashVideos = cached,
+        ))
+        changeQuality(125)
     }
 
     private fun answerPlayUrlWith(data: PlayUrlData?, afterMs: Long = 0L) = coEvery {
@@ -329,6 +356,8 @@ class VideoPlaybackViewModelReturnRestoreTest {
         const val CID = 7L
         const val EXPIRED_URL = "https://example.com/video.mp4?deadline=1"
         const val NEW_URL = "https://example.com/new.mp4"
+        const val HDR_URL = "https://example.com/125.mp4"
         val NEW_LINKS = PlayUrlData(quality = 32, durl = listOf(Durl(url = NEW_URL)))
+        val HDR_LINKS = PlayUrlData(quality = 125, durl = listOf(Durl(url = HDR_URL)))
     }
 }
