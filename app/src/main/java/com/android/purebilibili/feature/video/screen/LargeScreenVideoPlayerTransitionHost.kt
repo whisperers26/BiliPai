@@ -231,20 +231,14 @@ internal fun LargeScreenVideoPlayerTransitionHost(
                 alphaProvider = {
                     if (shouldHideLargeScreenVideoAfterReturn(
                         isCommittedReturn, phaseProvider(),
-                    )) 0f else if (nativeBarBitmap != null) {
-                        1f - sourceChromeAlpha()
-                    } else if (!hasRenderedFirstFrame) {
-                        1f
-                    } else {
-                        // Use the same handoff as the source information band; geometry
-                        // completion alone must not expose the cover ahead of its chrome.
-                        // Seek/return owns the pixels immediately if it interrupts entry.
-                        if (isCommittedReturn || isReturning() ||
-                            phaseProvider() == VideoCardTransitionBackgroundPhase.RETURNING
-                        ) sourceChromeAlpha() else {
-                            maxOf(sourceChromeAlpha(), entryCoverAlphaProvider())
-                        }
-                    }
+                    )) 0f else resolveLargeScreenVideoCoverAlpha(
+                        hasNowPlayingBarSnapshot = nativeBarBitmap != null,
+                        hasRenderedFirstFrame = hasRenderedFirstFrame,
+                        isReturning = isCommittedReturn || isReturning() ||
+                            phaseProvider() == VideoCardTransitionBackgroundPhase.RETURNING,
+                        sourceChromeAlpha = sourceChromeAlpha(),
+                        entryCoverAlpha = entryCoverAlphaProvider(),
+                    )
                 },
             )
         }
