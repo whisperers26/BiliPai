@@ -219,6 +219,23 @@ class VideoPlaybackViewModelReturnRestoreTest {
         }
     }
 
+    @Test fun audioQualityChosenWhileTheLinksAreFetchedKeepsThePosition() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, releasedPlayer ->
+            every { releasedPlayer.currentPosition } returns 90_000L
+            every { releasedPlayer.mediaItemCount } returns 1
+            owner.saveCurrentPosition()
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            coEvery { VideoRepository.getPlayUrlData(BVID, CID, 32, any()) } returns NEW_LINKS
+            val newPlayer = loadingPlayer()
+            returnToNewPlayer(owner, newPlayer)
+
+            owner.setAudioQuality(30280)
+            runCurrent()
+
+            verify { newPlayer.seekTo(90_000L) }
+        }
+    }
+
     @Test fun pauseWhileTheLinksAreFetchedCounts() = runTest(dispatcher) {
         withLoadedPage(EXPIRED_URL) { owner, _ ->
             answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)

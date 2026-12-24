@@ -1540,7 +1540,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             refreshPlaybackAudioForSpeedCompatibility(
                 current = current,
                 audioPreference = audioPreference,
-                currentPos = player.currentPosition.coerceAtLeast(0L),
+                currentPos = resumePositionMs(),
                 playWhenReady = player.playWhenReady
             )
         }
@@ -5628,7 +5628,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             val switched = refreshPlaybackAudioForSpeedCompatibility(
                 current = current,
                 audioPreference = audioQuality,
-                currentPos = player.currentPosition.coerceAtLeast(0L),
+                currentPos = resumePositionMs(),
                 playWhenReady = player.playWhenReady
             )
             if (!switched) {
@@ -7773,6 +7773,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
     }
     
+    /** Where playback goes on. A returned page that still waits for its links has an empty player at 0. */
+    private fun resumePositionMs(): Long =
+        if (exoPlayer?.mediaItemCount == 0) playbackUseCase.getCachedPosition(currentBvid, currentCid)
+        else playbackUseCase.getCurrentPosition().coerceAtLeast(0L)
+
     fun changeQuality(qualityId: Int) = requestQuality(qualityId, source = "user")
 
     private fun requestQuality(qualityId: Int, source: String) {
@@ -7841,9 +7846,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 .distinct()
         )
 
-        // A returned page that still waits for its links has an empty player at 0.
-        val currentPos = if (exoPlayer?.mediaItemCount == 0) playbackUseCase.getCachedPosition(currentBvid, currentCid)
-        else playbackUseCase.getCurrentPosition().coerceAtLeast(0L)
+        val currentPos = resumePositionMs()
         val playWhenReadyAfterSwitch = exoPlayer?.let { player ->
             resolvePlaybackIntentForSourceReplacement(
                 playWhenReady = player.playWhenReady,
