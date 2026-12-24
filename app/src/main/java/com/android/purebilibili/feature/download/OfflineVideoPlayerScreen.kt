@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.download
 
+import com.android.purebilibili.core.player.PausableTailAudioOutputProvider
 import com.android.purebilibili.core.ui.AppContentColors
 
 import com.android.purebilibili.feature.video.ui.overlay.NextWatchOverlay
@@ -251,7 +252,9 @@ fun OfflineVideoPlayerScreen(
 
     // 创建播放器
     val player = remember(context, task.id, file.absolutePath) {
-        ExoPlayer.Builder(context).build()
+        ExoPlayer.Builder(context)
+            .setAudioOutputProvider(PausableTailAudioOutputProvider(context))
+            .build()
     }
     var playerView by remember(player) { mutableStateOf<PlayerView?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
