@@ -2,6 +2,7 @@
 
 package com.android.purebilibili.feature.plugin.js
 
+import com.android.purebilibili.core.player.PausableTailAudioOutputProvider
 import com.android.purebilibili.core.ui.AppContentColors
 
 import android.view.ViewGroup
@@ -80,6 +81,7 @@ fun ExternalMediaPlayerScreen(
     val player = remember(context, dataSourceFactory) {
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setAudioOutputProvider(PausableTailAudioOutputProvider(context))
             .build()
     }
 
