@@ -51,6 +51,8 @@ internal class BackgroundAudioConnection(
         private set
     var active: Boolean = false
         private set
+    /** A foreground start was requested and the audio process may not have answered it yet. */
+    private var promotionPending = false
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             if (active) onState(player)
@@ -83,12 +85,17 @@ internal class BackgroundAudioConnection(
     }
 
     suspend fun transfer(snapshot: BackgroundAudioSnapshot, commitLocal: () -> Long?): Boolean = withBackgroundAudioTimeout(10_000L, "transfer") {
-        ContextCompat.startForegroundService(context,
-            Intent(context, BackgroundAudioService::class.java).setAction(BackgroundAudioService.ACTION_PROMOTE))
+        ContextCompat.startForegroundService(context, serviceIntent(BackgroundAudioService.ACTION_PROMOTE))
+        promotionPending = true
         val remote = connect()
         val prepared = remote.sendCustomCommand(SessionCommand(AUDIO_PREPARE, Bundle.EMPTY), snapshot.toAudioBundle())
             .awaitBackgroundAudio()
-        if (prepared.resultCode != SessionResult.RESULT_SUCCESS) return@withBackgroundAudioTimeout false
+        promotionPending = false
+        if (prepared.resultCode != SessionResult.RESULT_SUCCESS) {
+            // The service closes itself after a failed command and would never answer the close of this client.
+            detach()
+            return@withBackgroundAudioTimeout false
+        }
         active = true
         val positionMs = commitLocal()
         if (positionMs == null) {
@@ -98,7 +105,7 @@ internal class BackgroundAudioConnection(
         val committed = remote.sendCustomCommand(SessionCommand(AUDIO_COMMIT, Bundle.EMPTY),
             Bundle().apply { putLong("position_ms", positionMs) }).awaitBackgroundAudio()
         if (committed.resultCode != SessionResult.RESULT_SUCCESS) {
-            active = false
+            detach()
             return@withBackgroundAudioTimeout false
         }
         onState(remote)
@@ -135,6 +142,25 @@ internal class BackgroundAudioConnection(
     override fun close() {
         controller?.sendCustomCommand(SessionCommand(AUDIO_CLOSE, Bundle.EMPTY), Bundle.EMPTY)
         detach()
-        context.stopService(Intent(context, BackgroundAudioService::class.java))
+        stopService()
     }
+
+    private fun stopService() {
+        val closeAfterPromotion = promotionPending
+        promotionPending = false
+        if (closeAfterPromotion) {
+            // Android kills a process whose foreground start is stopped before it is answered, so let the
+            // service answer first. The start is already queued, which also permits this from the background.
+            try {
+                context.startService(serviceIntent(BackgroundAudioService.ACTION_CLOSE))
+                return
+            } catch (_: IllegalStateException) {
+                // The service is gone already; the plain stop below has nothing left to interrupt.
+            }
+        }
+        context.stopService(serviceIntent())
+    }
+
+    private fun serviceIntent(action: String? = null) =
+        Intent(context, BackgroundAudioService::class.java).apply { this.action = action }
 }

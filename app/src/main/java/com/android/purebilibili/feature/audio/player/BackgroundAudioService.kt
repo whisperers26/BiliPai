@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 /** Owns only an audio renderer, a bounded transport queue and the system media session. */
 class BackgroundAudioService : MediaSessionService() {
@@ -74,6 +75,7 @@ class BackgroundAudioService : MediaSessionService() {
     private var committed = false
     private var nativeReleased = false
     private var taskRemoved = false
+    private var lastStartId = 0
     private var restoring: Job? = null
     private val stateStore by lazy { MultiProcessPreferences.get(this, "background_audio") }
     private val snapshotKey = stringPreferencesKey("snapshot")
@@ -137,7 +139,8 @@ class BackgroundAudioService : MediaSessionService() {
         session.takeUnless { taskRemoved || nativeReleased }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (taskRemoved || nativeReleased) return START_NOT_STICKY
+        lastStartId = startId
+        // Every foreground start must be answered, or Android kills this process; also while closing.
         if (intent?.action == ACTION_PROMOTE || intent == null) {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "后台音频", NotificationManager.IMPORTANCE_LOW))
@@ -146,6 +149,11 @@ class BackgroundAudioService : MediaSessionService() {
                     .setContentTitle("BiliPai").setContentText("正在准备后台音频")
                     .setSilent(true).setOngoing(true).build(),
                 if (android.os.Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
+        }
+        if (taskRemoved || nativeReleased || intent?.action == ACTION_CLOSE) {
+            // A removed task is already closing and ends with the newest start itself.
+            if (nativeReleased || !taskRemoved) scope.launch { closeSession() }
+            return START_NOT_STICKY
         }
         if (intent == null && snapshot == null) restoring = scope.launch {
             val saved = stateStore.data.first()[snapshotKey]?.let {
@@ -251,7 +259,11 @@ class BackgroundAudioService : MediaSessionService() {
                             }
                             persist()
                         }
-                        AUDIO_CLOSE -> closeSession()
+                        AUDIO_CLOSE -> {
+                            result.answerBeforeClosing(SessionResult.RESULT_SUCCESS)
+                            closeSession()
+                            return@launch
+                        }
                         else -> error("Unsupported audio command")
                     }
                     result.set(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -260,12 +272,21 @@ class BackgroundAudioService : MediaSessionService() {
                     throw e
                 } catch (e: Exception) {
                     preparing = null
-                    result.set(SessionResult(SessionResult.RESULT_ERROR_UNKNOWN))
+                    result.answerBeforeClosing(SessionResult.RESULT_ERROR_UNKNOWN)
                     closeSession()
                 }
             }
             return result
         }
+    }
+
+    /**
+     * media3 sends an answer only after the command callback has returned, and only while the session exists.
+     * A client without its answer stays bound to the closed service until its own timeout.
+     */
+    private suspend fun SettableFuture<SessionResult>.answerBeforeClosing(resultCode: Int) {
+        set(SessionResult(resultCode))
+        yield()
     }
 
     private suspend fun prepare(request: BackgroundAudioSnapshot, resume: Boolean) {
@@ -439,8 +460,7 @@ class BackgroundAudioService : MediaSessionService() {
                 if (!player.playWhenReady || player.playbackState == Player.STATE_ENDED) {
                     persist()
                     player.stop()
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    stopUnlessRestarted()
                 }
             }
         }
@@ -542,9 +562,14 @@ class BackgroundAudioService : MediaSessionService() {
                 stateStore.edit { it.remove(snapshotKey) }
             }
         } finally {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopUnlessRestarted()
         }
+    }
+
+    /** Keeps the service for a start that is still on its way, because [onStartCommand] has to answer it. */
+    private fun stopUnlessRestarted() {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(lastStartId)
     }
 
     private fun releaseNativeResources() {
@@ -601,6 +626,7 @@ class BackgroundAudioService : MediaSessionService() {
 
     companion object {
         const val ACTION_PROMOTE = "bilipai.audio.PROMOTE"
+        const val ACTION_CLOSE = "bilipai.audio.CLOSE"
         private const val NOTIFICATION_ID = 5101
         private const val CHANNEL_ID = "background_audio"
     }
