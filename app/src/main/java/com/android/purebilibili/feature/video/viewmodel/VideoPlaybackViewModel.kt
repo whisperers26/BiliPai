@@ -3321,7 +3321,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         }
                         val restored = fresh?.let { loaded.withStreamPlayback(it) } ?: loaded
                         _uiState.value = restored
-                        restoreLoadedPlayback(request, restored, isSamePlaybackRequest, fresh?.cdn)
+                        // A player that works again after a renewal can only hold media of this page.
+                        val keepsWorkingPlayer = isSamePlaybackRequest || needsFreshLinks
+                        restoreLoadedPlayback(request, restored, keepsWorkingPlayer, fresh?.cdn)
                     }
                 }
             }

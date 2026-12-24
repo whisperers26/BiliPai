@@ -207,6 +207,25 @@ class VideoPlaybackViewModelReturnRestoreTest {
         }
     }
 
+    @Test fun qualityChosenAfterARetryIsLoadedOnlyOnce() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            answerHdrWith(HDR_LINKS)
+            val failedPlayer = loadingPlayer()
+            owner.setPlaybackPreparationAllowed(true)
+            owner.attachPlayer(failedPlayer)
+            owner.reload()
+            owner.retry()
+            runCurrent()
+
+            owner.chooseHdr()
+            advanceTimeBy(1_001L)
+
+            assertEquals(HDR_URL, (owner.uiState.value as VideoPlaybackUiState.Success).playUrl)
+            verify(exactly = 1) { failedPlayer.setMediaItem(any<MediaItem>()) }
+        }
+    }
+
     @Test fun newLinksWaitForAQualityThatIsStillLoading() = runTest(dispatcher) {
         withLoadedPage(EXPIRED_URL) { owner, _ ->
             answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
