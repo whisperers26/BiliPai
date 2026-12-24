@@ -8084,44 +8084,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     audioLang = current.currentAudioLang
                 )
                 if (playUrlData != null) {
-                    //  [新增] 获取音频/视频偏好
-                    val settingsCodecPreference = appContext?.let { 
-                        com.android.purebilibili.core.store.SettingsManager.getVideoCodecSync(it) 
-                    } ?: HEVC_CODEC_KEY
-                    val sessionBlockedCodecs = playbackSessionStore.state.value.blockedVideoCodecs
-                    val videoCodecPreference = resolveEffectiveVideoCodecPreference(
-                        requestCodecOverride = null,
-                        settingsCodecPreference = settingsCodecPreference,
-                        sessionBlockedCodecs = sessionBlockedCodecs
-                    )
-                    val videoSecondCodecPreference = appContext?.let {
-                        com.android.purebilibili.core.store.SettingsManager.getVideoSecondCodecSync(it)
-                    } ?: AVC_CODEC_KEY
-                    val audioQualityPreference = appContext?.let { context ->
-                        resolveRequestedAudioQuality(
-                            defaultAudioQuality = com.android.purebilibili.core.store.player.PlayerSettingsStore
-                                .getCachedDefaultAudioQuality(context),
-                            rememberedAudioQuality = com.android.purebilibili.core.store.player.PlayerSettingsStore
-                                .getCachedLastSelectedAudioQuality(context)
-                        )
-                    } ?: -1
-                    
-                    val isHevcSupported = com.android.purebilibili.core.util.MediaUtils.isHevcSupported()
-                    val isAv1Supported = resolveEffectiveAv1Support(
-                        deviceSupportsAv1 = com.android.purebilibili.core.util.MediaUtils.isAv1Supported(),
-                        sessionBlockedCodecs = sessionBlockedCodecs
-                    )
-                    
-                    val selection = playbackUseCase.resolvePlaybackSelection(
-                        playUrlData = playUrlData,
-                        targetQuality = current.currentQuality,
-                        audioQualityPreference = audioQualityPreference,
-                        videoCodecPreference = videoCodecPreference,
-                        videoSecondCodecPreference = videoSecondCodecPreference,
-                        playbackQualityMode = current.playbackQualityMode,
-                        isHevcSupported = isHevcSupported,
-                        isAv1Supported = isAv1Supported
-                    )
+                    val playback = resolveStreamPlayback(current, playUrlData)
                     val sharedAudioPosition = if (_isInAudioMode.value && !ignoreSavedProgress) {
                         appContext?.let { context ->
                             try {
@@ -8143,37 +8106,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         ignoreSavedProgress = ignoreSavedProgress
                     )
                     
-                    if (selection != null) {
+                    if (playback != null) {
                         if (switchGeneration != pageSwitchGeneration) return@launch
-                        val cdnSelection = resolvePlaybackCdnCandidateSelection(
-                            videoUrl = selection.videoUrl,
-                            audioUrl = selection.audioUrl,
-                            quality = selection.actualQuality,
-                            cachedDashVideos = selection.cachedDashVideos,
-                            cachedDashAudios = selection.cachedDashAudios,
-                            adaptiveDashSource = selection.adaptiveDashSource
-                        )
-                        val switchedState = subtitleClearedState.copy(
-                            info = current.info.copy(cid = page.cid), playUrl = cdnSelection.playUrl, audioUrl = cdnSelection.audioUrl,
+                        val cdnSelection = playback.cdn
+                        val switchedState = subtitleClearedState.withStreamPlayback(playback).copy(
+                            info = current.info.copy(cid = page.cid),
                             startPosition = restoredPosition, isQualitySwitching = false,
-                            pendingPlaybackTransitionPositionMs = restoredPosition.coerceAtLeast(0L),
-                            currentQuality = selection.actualQuality,
-                            adaptiveDashSource = cdnSelection.adaptiveDashSource,
-                            qualityIds = selection.qualityIds,
-                            qualityLabels = selection.qualityLabels,
-                            switchableQualityIds = selection.switchableQualityIds,
-                            cachedDashVideos = selection.cachedDashVideos,
-                            cachedDashAudios = selection.cachedDashAudios,
-                            cachedDash = selection.cachedDash,
-                            requestedAudioQuality = selection.requestedAudioQuality,
-                            selectedAudioQuality = selection.selectedAudioQuality,
-                            availableAudioQualities = selection.availableAudioQualities,
-                            audioFallbackReason = selection.audioFallbackReason,
-                            currentCdnIndex = 0,
-                            allVideoUrls = cdnSelection.allVideoUrls,
-                            allAudioUrls = cdnSelection.allAudioUrls,
-                            cdnCandidateSources = cdnSelection.candidateSources,
-                            cdnLineDiagnostics = cdnSelection.lineDiagnostics
+                            pendingPlaybackTransitionPositionMs = restoredPosition.coerceAtLeast(0L)
                         )
                         // Commit both the media identity and its UI state before replacing the
                         // player source. Media3 may dispatch synchronous source callbacks; those
@@ -8228,6 +8167,89 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             }
         }
     }
+
+    private class StreamPlayback(
+        val selection: PlaybackSelectionResult,
+        val cdn: PlaybackCdnCandidateSelection
+    )
+
+    /** Picks the streams of [playUrlData] that match what [current] plays, and the links to load them from. */
+    private fun resolveStreamPlayback(
+        current: VideoPlaybackUiState.Success,
+        playUrlData: PlayUrlData
+    ): StreamPlayback? {
+        //  [新增] 获取音频/视频偏好
+        val settingsCodecPreference = appContext?.let {
+            com.android.purebilibili.core.store.SettingsManager.getVideoCodecSync(it)
+        } ?: HEVC_CODEC_KEY
+        val sessionBlockedCodecs = playbackSessionStore.state.value.blockedVideoCodecs
+        val videoCodecPreference = resolveEffectiveVideoCodecPreference(
+            requestCodecOverride = null,
+            settingsCodecPreference = settingsCodecPreference,
+            sessionBlockedCodecs = sessionBlockedCodecs
+        )
+        val videoSecondCodecPreference = appContext?.let {
+            com.android.purebilibili.core.store.SettingsManager.getVideoSecondCodecSync(it)
+        } ?: AVC_CODEC_KEY
+        val audioQualityPreference = appContext?.let { context ->
+            resolveRequestedAudioQuality(
+                defaultAudioQuality = com.android.purebilibili.core.store.player.PlayerSettingsStore
+                    .getCachedDefaultAudioQuality(context),
+                rememberedAudioQuality = com.android.purebilibili.core.store.player.PlayerSettingsStore
+                    .getCachedLastSelectedAudioQuality(context)
+            )
+        } ?: -1
+
+        val isHevcSupported = com.android.purebilibili.core.util.MediaUtils.isHevcSupported()
+        val isAv1Supported = resolveEffectiveAv1Support(
+            deviceSupportsAv1 = com.android.purebilibili.core.util.MediaUtils.isAv1Supported(),
+            sessionBlockedCodecs = sessionBlockedCodecs
+        )
+
+        val selection = playbackUseCase.resolvePlaybackSelection(
+            playUrlData = playUrlData,
+            targetQuality = current.currentQuality,
+            audioQualityPreference = audioQualityPreference,
+            videoCodecPreference = videoCodecPreference,
+            videoSecondCodecPreference = videoSecondCodecPreference,
+            playbackQualityMode = current.playbackQualityMode,
+            isHevcSupported = isHevcSupported,
+            isAv1Supported = isAv1Supported
+        ) ?: return null
+        return StreamPlayback(
+            selection = selection,
+            cdn = resolvePlaybackCdnCandidateSelection(
+                videoUrl = selection.videoUrl,
+                audioUrl = selection.audioUrl,
+                quality = selection.actualQuality,
+                cachedDashVideos = selection.cachedDashVideos,
+                cachedDashAudios = selection.cachedDashAudios,
+                adaptiveDashSource = selection.adaptiveDashSource
+            )
+        )
+    }
+
+    private fun VideoPlaybackUiState.Success.withStreamPlayback(playback: StreamPlayback) = copy(
+        playUrl = playback.cdn.playUrl,
+        audioUrl = playback.cdn.audioUrl,
+        currentQuality = playback.selection.actualQuality,
+        adaptiveDashSource = playback.cdn.adaptiveDashSource,
+        qualityIds = playback.selection.qualityIds,
+        qualityLabels = playback.selection.qualityLabels,
+        switchableQualityIds = playback.selection.switchableQualityIds,
+        cachedDashVideos = playback.selection.cachedDashVideos,
+        cachedDashAudios = playback.selection.cachedDashAudios,
+        cachedDash = playback.selection.cachedDash,
+        requestedAudioQuality = playback.selection.requestedAudioQuality,
+        selectedAudioQuality = playback.selection.selectedAudioQuality,
+        availableAudioQualities = playback.selection.availableAudioQualities,
+        audioFallbackReason = playback.selection.audioFallbackReason,
+        currentCdnIndex = 0,
+        allVideoUrls = playback.cdn.allVideoUrls,
+        allAudioUrls = playback.cdn.allAudioUrls,
+        cdnCandidateSources = playback.cdn.candidateSources,
+        cdnLineDiagnostics = playback.cdn.lineDiagnostics
+    )
 
     private fun maybeAnnounceRestoredPlaybackPosition() {
         val notice = pendingPlaybackResumeNotice ?: return
