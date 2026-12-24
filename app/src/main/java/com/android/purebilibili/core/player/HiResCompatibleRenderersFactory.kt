@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
@@ -48,6 +49,21 @@ internal open class HiResCompatibleRenderersFactory(
         // 交给 AudioTrack 的 PlaybackParams 变速，已缓冲音频也立即变速，音频时钟与视频同步切换。
         setEnableAudioOutputPlaybackParameters(true)
     }
+
+    override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioOutputPlaybackParams: Boolean
+    ): AudioSink = audioSinkBuilder(context, enableFloatOutput, enableAudioOutputPlaybackParams).build()
+
+    protected fun audioSinkBuilder(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioOutputPlaybackParams: Boolean
+    ): DefaultAudioSink.Builder = DefaultAudioSink.Builder(context)
+        .setEnableFloatOutput(enableFloatOutput)
+        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+        .setAudioOutputProvider(PausableTailAudioOutputProvider(context))
 
     override fun buildAudioRenderers(
         context: Context,
