@@ -1540,7 +1540,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             refreshPlaybackAudioForSpeedCompatibility(
                 current = current,
                 audioPreference = audioPreference,
-                currentPos = player.currentPosition.coerceAtLeast(0L),
+                currentPos = resumePositionMs(),
                 playWhenReady = player.playWhenReady
             )
         }
@@ -1586,6 +1586,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             currentPos = currentPos,
             playbackQualityMode = current.playbackQualityMode,
             audioQualityPreference = audioPreference,
+            audioLang = current.currentAudioLang,
             videoCodecPreference = videoCodecPreference,
             videoSecondCodecPreference = videoSecondCodecPreference,
             isHevcSupported = isHevcSupported,
@@ -1853,6 +1854,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
     private var activeLoadJob: Job? = null
     private var pageSwitchJob: Job? = null
+    private var qualityChangeJob: Job? = null
     private var pageSwitchGeneration: Long = 0L
     private var pendingPageSwitchCid: Long? = null
     private var onPageIdentityCommitted: ((String, Long) -> Unit)? = null
@@ -3286,10 +3288,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             }
             // Links last about two hours. A player that has to load again needs fresh ones, on a late
             // return as well as on the retry after a failed request.
-            val needsFreshLinks = !isPlayerHealthy && arePlayUrlsExpired(
-                urls = listOfNotNull(currentSuccess.playUrl, currentSuccess.audioUrl),
-                nowMs = System.currentTimeMillis(),
-            )
+            val needsFreshLinks = !isPlayerHealthy && currentSuccess.hasExpiredLinks()
             if (playbackPreparationAllowed.value && !needsFreshLinks) {
                 restoreLoadedPlayback(playbackRequest, currentSuccess, isSamePlaybackRequest)
             } else {
@@ -3302,21 +3301,29 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     if (needsFreshLinks) exoPlayer?.playWhenReady = shouldAutoPlay(playbackRequest)
                     val freshData = if (needsFreshLinks) fetchFreshPlayUrlData(currentSuccess) else null
                     // A part switch under way either replaces this page or, when it fails, brings it back.
-                    while (pageSwitchJob?.isActive == true) pageSwitchJob?.join()
+                    // A quality change brings its own links or, when it fails, puts the old ones back.
+                    while (true) {
+                        val running = pageSwitchJob?.takeIf { it.isActive }
+                            ?: qualityChangeJob?.takeIf { needsFreshLinks && it.isActive }
+                            ?: break
+                        running.join()
+                    }
                     val request = exoPlayer?.takeIf { needsFreshLinks }
                         ?.let { playbackRequest.copy(autoPlay = it.playWhenReady) } ?: playbackRequest
                     val loaded = _uiState.value as? VideoPlaybackUiState.Success ?: return@launch
                     if (loaded.info.bvid == currentSuccess.info.bvid &&
                         loaded.info.cid == currentSuccess.info.cid
                     ) {
-                        // Chosen for the current state, because the quality may have been changed meanwhile.
+                        // A quality chosen meanwhile has brought links that fit it better than these.
                         // Without fresh links the old ones still get their chance, for example from the media cache.
-                        val fresh = freshData?.let {
+                        val fresh = freshData?.takeIf { loaded.hasExpiredLinks() }?.let {
                             resolveStreamPlayback(loaded, it, audioQuality = loaded.requestedAudioQuality)
                         }
                         val restored = fresh?.let { loaded.withStreamPlayback(it) } ?: loaded
                         _uiState.value = restored
-                        restoreLoadedPlayback(request, restored, isSamePlaybackRequest, fresh?.cdn)
+                        // A player that works again after a renewal can only hold media of this page.
+                        val keepsWorkingPlayer = isSamePlaybackRequest || needsFreshLinks
+                        restoreLoadedPlayback(request, restored, keepsWorkingPlayer, fresh?.cdn)
                     }
                 }
             }
@@ -5627,7 +5634,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             val switched = refreshPlaybackAudioForSpeedCompatibility(
                 current = current,
                 audioPreference = audioQuality,
-                currentPos = player.currentPosition.coerceAtLeast(0L),
+                currentPos = resumePositionMs(),
                 playWhenReady = player.playWhenReady
             )
             if (!switched) {
@@ -7772,6 +7779,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
     }
     
+    /** Where playback goes on. A returned page that still waits for its links has an empty player at 0. */
+    private fun resumePositionMs(): Long =
+        if (exoPlayer?.mediaItemCount == 0) playbackUseCase.getCachedPosition(currentBvid, currentCid)
+        else playbackUseCase.getCurrentPosition().coerceAtLeast(0L)
+
     fun changeQuality(qualityId: Int) = requestQuality(qualityId, source = "user")
 
     private fun requestQuality(qualityId: Int, source: String) {
@@ -7840,9 +7852,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 .distinct()
         )
 
-        // A returned page that still waits for its links has an empty player at 0.
-        val currentPos = if (exoPlayer?.mediaItemCount == 0) playbackUseCase.getCachedPosition(currentBvid, currentCid)
-        else playbackUseCase.getCurrentPosition().coerceAtLeast(0L)
+        val currentPos = resumePositionMs()
         val playWhenReadyAfterSwitch = exoPlayer?.let { player ->
             resolvePlaybackIntentForSourceReplacement(
                 playWhenReady = player.playWhenReady,
@@ -7902,7 +7912,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
 
         val hasCachedDashTracks = current.cachedDashVideos.isNotEmpty()
-        val cacheContainsRequestedQuality = current.cachedDashVideos.any { it.id == qualityId }
+        // Links last about two hours, so a quality of an older list has to be asked for again.
+        val cachedVideos = current.cachedDashVideos.takeUnless { videos ->
+            qualityId > 0 && arePlayUrlsExpired(videos.map { it.getValidUrl() }, System.currentTimeMillis())
+        }.orEmpty()
+        val cacheContainsRequestedQuality = cachedVideos.any { it.id == qualityId }
         val appApiCooldownRemainingMs = VideoRepository.getAppApiCooldownRemainingMs()
         if (
             shouldBlockPremiumQualitySwitchDuringCooldown(
@@ -7931,7 +7945,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             pendingPlaybackTransitionPositionMs = transitionPositionMs
         )
         
-        viewModelScope.launch {
+        qualityChangeJob = viewModelScope.launch {
             try {
                 val audioPref = current.requestedAudioQuality
                 val sessionBlockedCodecs = playbackSessionStore.state.value.blockedVideoCodecs
@@ -7949,7 +7963,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
                 val result = playbackUseCase.changeQualityFromCache(
                     qualityId = qualityId,
-                    cachedVideos = current.cachedDashVideos,
+                    cachedVideos = cachedVideos,
                     cachedAudios = current.cachedDashAudios,
                     cachedDash = current.cachedDash,
                     currentPos = currentPos,
@@ -7969,6 +7983,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     currentPos = currentPos,
                     playbackQualityMode = playbackQualityMode,
                     audioQualityPreference = audioPref,
+                    audioLang = current.currentAudioLang,
                     videoCodecPreference = videoCodecPreference,
                     videoSecondCodecPreference = videoSecondCodecPreference,
                     isHevcSupported = isHevcSupported,
@@ -8012,7 +8027,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             switchableQualityIds = result.switchableQualityIds,
                             wasFallback = result.wasFallback,
                             currentPos = currentPos,
-                            playWhenReady = playWhenReadyAfterSwitch,
+                            // Read now, because the video may have been paused or left while the quality loaded.
+                            playWhenReady = exoPlayer?.let {
+                                resolvePlaybackIntentForSourceReplacement(it.playWhenReady, it.isPlaying)
+                            } ?: playWhenReadyAfterSwitch,
                             playbackQualityMode = playbackQualityMode
                         ),
                         reason = QualityChangeReason.USER_EXPLICIT,
@@ -8261,6 +8279,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             )
         )
     }
+
+    private fun VideoPlaybackUiState.Success.hasExpiredLinks(): Boolean = arePlayUrlsExpired(
+        urls = listOfNotNull(playUrl, audioUrl),
+        nowMs = System.currentTimeMillis(),
+    )
 
     /** New links for the quality and language [current] already plays, or null when they cannot be fetched. */
     private suspend fun fetchFreshPlayUrlData(current: VideoPlaybackUiState.Success): PlayUrlData? {

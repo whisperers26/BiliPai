@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.android.purebilibili.core.player.policy.PlaybackQualityMode
 import com.android.purebilibili.core.plugin.PluginManager
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.data.model.VideoLoadError
@@ -189,6 +190,161 @@ class VideoPlaybackViewModelReturnRestoreTest {
         }
     }
 
+    @Test fun qualityThatBroughtItsOwnLinksIsNotReplaced() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            answerHdrWith(HDR_LINKS)
+            val newPlayer = loadingPlayer()
+            returnToNewPlayer(owner, newPlayer)
+
+            owner.chooseHdr()
+            advanceTimeBy(1_001L)
+
+            val state = owner.uiState.value as VideoPlaybackUiState.Success
+            assertEquals(125, state.currentQuality)
+            assertEquals(HDR_URL, state.playUrl)
+            verify(exactly = 1) { newPlayer.setMediaItem(any<MediaItem>()) }
+        }
+    }
+
+    @Test fun qualityChosenAfterARetryIsLoadedOnlyOnce() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            answerHdrWith(HDR_LINKS)
+            val failedPlayer = loadingPlayer()
+            owner.setPlaybackPreparationAllowed(true)
+            owner.attachPlayer(failedPlayer)
+            owner.reload()
+            owner.retry()
+            runCurrent()
+
+            owner.chooseHdr()
+            advanceTimeBy(1_001L)
+
+            assertEquals(HDR_URL, (owner.uiState.value as VideoPlaybackUiState.Success).playUrl)
+            verify(exactly = 1) { failedPlayer.setMediaItem(any<MediaItem>()) }
+        }
+    }
+
+    @Test fun newLinksWaitForAQualityThatIsStillLoading() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            answerHdrWith(HDR_LINKS, afterMs = 2_000L)
+            val newPlayer = loadingPlayer()
+            returnToNewPlayer(owner, newPlayer)
+
+            owner.chooseHdr()
+            advanceTimeBy(1_500L)
+            verify(exactly = 0) { newPlayer.setMediaItem(any<MediaItem>()) }
+            advanceTimeBy(1_000L)
+
+            assertEquals(HDR_URL, (owner.uiState.value as VideoPlaybackUiState.Success).playUrl)
+            verify(exactly = 1) { newPlayer.setMediaItem(any<MediaItem>()) }
+        }
+    }
+
+    @Test fun failedQualityChangeStillGetsTheNewLinks() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            answerHdrWith(null, afterMs = 2_000L)
+            val newPlayer = loadingPlayer()
+            returnToNewPlayer(owner, newPlayer)
+
+            owner.chooseHdr()
+            advanceTimeBy(2_001L)
+
+            val state = owner.uiState.value as VideoPlaybackUiState.Success
+            assertEquals(NEW_URL, state.playUrl)
+            assertEquals(32, state.currentQuality)
+            assertEquals(PlaybackQualityMode.AUTO, state.playbackQualityMode)
+            assertFalse(state.isQualitySwitching)
+            verify(exactly = 1) { newPlayer.setMediaItem(any<MediaItem>()) }
+        }
+    }
+
+    @Test fun returnWithValidLinksDoesNotWaitForAQuality() = runTest(dispatcher) {
+        withLoadedPage { owner, _ ->
+            answerHdrWith(HDR_LINKS, afterMs = 2_000L)
+            owner.chooseHdr()
+            runCurrent()
+            val newPlayer = loadingPlayer()
+
+            returnToNewPlayer(owner, newPlayer)
+            verify(exactly = 1) { newPlayer.setMediaItem(any<MediaItem>()) }
+            advanceTimeBy(2_001L)
+
+            assertEquals(HDR_URL, (owner.uiState.value as VideoPlaybackUiState.Success).playUrl)
+        }
+    }
+
+    @Test fun qualityOfAnExpiredListIsAskedForAgain() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            answerHdrWith(HDR_LINKS)
+            returnToNewPlayer(owner, loadingPlayer())
+
+            owner.chooseHdr(cached = listOf(125, 32).map {
+                DashVideo(id = it, baseUrl = "https://example.com/old$it.m4s?deadline=1")
+            })
+            runCurrent()
+
+            val state = owner.uiState.value as VideoPlaybackUiState.Success
+            assertEquals(125, state.currentQuality)
+            assertEquals(HDR_URL, state.playUrl)
+        }
+    }
+
+    @Test fun qualityChangeKeepsTheAudioLanguage() = runTest(dispatcher) {
+        withLoadedPage { owner, _ ->
+            answerHdrWith(HDR_LINKS)
+            owner.setPlaybackPreparationAllowed(true)
+            owner.reload()
+
+            owner.chooseHdr()
+            runCurrent()
+
+            coVerify(exactly = 1) { VideoRepository.getPlayUrlData(BVID, CID, 125, "en") }
+        }
+    }
+
+    @Test fun pauseWhileAQualityLoadsCounts() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            answerHdrWith(HDR_LINKS, afterMs = 2_000L)
+            val newPlayer = loadingPlayer()
+            var playWhenReady = false
+            every { newPlayer.playWhenReady } answers { playWhenReady }
+            every { newPlayer.playWhenReady = any() } answers { playWhenReady = firstArg() }
+            every { newPlayer.play() } answers { playWhenReady = true }
+            returnToNewPlayer(owner, newPlayer)
+
+            owner.chooseHdr()
+            runCurrent()
+            newPlayer.playWhenReady = false
+            advanceTimeBy(2_001L)
+
+            assertEquals(125, (owner.uiState.value as VideoPlaybackUiState.Success).currentQuality)
+            assertFalse(playWhenReady)
+        }
+    }
+
+    @Test fun audioQualityChosenWhileTheLinksAreFetchedKeepsThePosition() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, releasedPlayer ->
+            every { releasedPlayer.currentPosition } returns 90_000L
+            every { releasedPlayer.mediaItemCount } returns 1
+            owner.saveCurrentPosition()
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            coEvery { VideoRepository.getPlayUrlData(BVID, CID, 32, any()) } returns NEW_LINKS
+            val newPlayer = loadingPlayer()
+            returnToNewPlayer(owner, newPlayer)
+
+            owner.setAudioQuality(30280)
+            runCurrent()
+
+            verify { newPlayer.seekTo(90_000L) }
+        }
+    }
+
     @Test fun pauseWhileTheLinksAreFetchedCounts() = runTest(dispatcher) {
         withLoadedPage(EXPIRED_URL) { owner, _ ->
             answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
@@ -255,6 +411,20 @@ class VideoPlaybackViewModelReturnRestoreTest {
         }
     }
 
+    private fun answerHdrWith(data: PlayUrlData?, afterMs: Long = 0L) = coEvery {
+        VideoRepository.getPlayUrlData(BVID, CID, 125, any())
+    } coAnswers {
+        delay(afterMs)
+        data
+    }
+
+    private fun VideoPlaybackViewModel.chooseHdr(cached: List<DashVideo> = emptyList()) {
+        show((uiState.value as VideoPlaybackUiState.Success).copy(
+            isLoggedIn = true, isVip = true, qualityIds = listOf(125, 32), cachedDashVideos = cached,
+        ))
+        changeQuality(125)
+    }
+
     private fun answerPlayUrlWith(data: PlayUrlData?, afterMs: Long = 0L) = coEvery {
         VideoRepository.getPlayUrlDataForPlaybackTransition(any(), any(), any(), any())
     } coAnswers {
@@ -304,6 +474,14 @@ class VideoPlaybackViewModelReturnRestoreTest {
         every { player.mediaItemCount } returns 0
     }
 
+    /** A player that reports its media once it has been prepared. */
+    private fun loadingPlayer() = player().also { player ->
+        var prepared = false
+        every { player.prepare() } answers { prepared = true }
+        every { player.playbackState } answers { if (prepared) Player.STATE_BUFFERING else Player.STATE_IDLE }
+        every { player.mediaItemCount } answers { if (prepared) 1 else 0 }
+    }
+
     private fun VideoPlaybackViewModel.reload() = loadVideo(bvid = BVID, cid = CID, autoPlay = true)
 
     @Suppress("UNCHECKED_CAST")
@@ -329,6 +507,8 @@ class VideoPlaybackViewModelReturnRestoreTest {
         const val CID = 7L
         const val EXPIRED_URL = "https://example.com/video.mp4?deadline=1"
         const val NEW_URL = "https://example.com/new.mp4"
+        const val HDR_URL = "https://example.com/125.mp4"
         val NEW_LINKS = PlayUrlData(quality = 32, durl = listOf(Durl(url = NEW_URL)))
+        val HDR_LINKS = PlayUrlData(quality = 125, durl = listOf(Durl(url = HDR_URL)))
     }
 }
