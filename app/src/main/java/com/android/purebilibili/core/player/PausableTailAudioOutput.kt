@@ -17,8 +17,11 @@ import java.nio.ByteBuffer
 /** The sound left when the track is stopped. Long enough to never run dry first, too short to notice. */
 internal const val STOP_REMAINDER_MS = 100L
 
-/** A track that stands still this long, as after a failed Bluetooth connection, is stopped so playback can end. */
-internal const val STOP_STALL_MS = 1_000L
+/**
+ * A track that stands still this long is stopped so playback can end. Longer than a Bluetooth start (up to 4.5 s),
+ * shorter than the 10 s after which Media3 reports a stuck player.
+ */
+internal const val STOP_STALL_MS = 5_000L
 
 /**
  * Keeps play and pause working while the last sound of a stream plays.
@@ -85,6 +88,7 @@ internal class PausableTailAudioOutput(
         stopWhenNearlyEmpty()
     }
 
+    // The check comes first, because the position runs on after a route change only if the track is stopped before.
     override fun getPositionUs(): Long {
         stopWhenNearlyEmpty()
         return super.getPositionUs()

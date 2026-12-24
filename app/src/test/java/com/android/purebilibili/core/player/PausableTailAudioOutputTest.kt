@@ -87,10 +87,10 @@ class PausableTailAudioOutputTest {
         output.stop()
 
         positionAt(500)
-        nowMs = 999
+        nowMs = STOP_STALL_MS - 1
         positionAt(500)
         verify(exactly = 0) { media3Output.stop() }
-        nowMs = 1_000
+        nowMs = STOP_STALL_MS
         positionAt(500)
         verify(exactly = 1) { media3Output.stop() }
     }
