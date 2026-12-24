@@ -200,4 +200,43 @@ class PlayerLifecyclePlaybackPolicyTest {
             )
         )
     }
+
+    @Test
+    fun videoWaitingForItsLinksPlaysOnAfterLeavingTheApp() {
+        assertTrue(playsOn(Player.STATE_IDLE, hasMediaItems = false))
+    }
+
+    @Test
+    fun failedVideoThatIsRetriedPlaysOnAfterLeavingTheApp() {
+        assertTrue(playsOn(Player.STATE_IDLE, hasPlaybackError = true))
+    }
+
+    @Test
+    fun videoPausedWhileWaitingForItsLinksStaysPaused() {
+        assertFalse(playsOn(Player.STATE_IDLE, playWhenReady = false, hasMediaItems = false))
+    }
+
+    @Test
+    fun stoppedOrEndedVideoDoesNotPlayOnAfterLeavingTheApp() {
+        assertFalse(playsOn(Player.STATE_IDLE))
+        assertFalse(playsOn(Player.STATE_ENDED))
+    }
+
+    @Test
+    fun bufferingVideoPlaysOnAfterLeavingTheApp() {
+        assertTrue(playsOn(Player.STATE_BUFFERING))
+    }
+
+    private fun playsOn(
+        playbackState: Int,
+        playWhenReady: Boolean = true,
+        hasMediaItems: Boolean = true,
+        hasPlaybackError: Boolean = false
+    ) = shouldPlayOnAfterLeavingApp(
+        isPlaying = false,
+        playWhenReady = playWhenReady,
+        playbackState = playbackState,
+        hasMediaItems = hasMediaItems,
+        hasPlaybackError = hasPlaybackError
+    )
 }

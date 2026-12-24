@@ -14,6 +14,27 @@ internal fun isPlaybackActiveForLifecycle(
     }
 }
 
+/**
+ * Whether the video should play on when the user comes back to the app. Unlike
+ * [isPlaybackActiveForLifecycle] this also counts a player that should play but has nothing to play
+ * yet: a returned video that waits for its new links, or a failed one that is about to be retried.
+ * A player that was stopped (idle, with its media and without an error) stays stopped.
+ */
+internal fun shouldPlayOnAfterLeavingApp(
+    isPlaying: Boolean,
+    playWhenReady: Boolean,
+    playbackState: Int,
+    hasMediaItems: Boolean,
+    hasPlaybackError: Boolean
+): Boolean {
+    val waitsForMedia = playbackState == Player.STATE_IDLE && (!hasMediaItems || hasPlaybackError)
+    return isPlaybackActiveForLifecycle(
+        isPlaying = isPlaying,
+        playWhenReady = playWhenReady,
+        playbackState = playbackState
+    ) || (playWhenReady && waitsForMedia)
+}
+
 internal fun shouldResumeAfterLifecyclePause(
     wasPlaybackActive: Boolean,
     isPlaying: Boolean,
