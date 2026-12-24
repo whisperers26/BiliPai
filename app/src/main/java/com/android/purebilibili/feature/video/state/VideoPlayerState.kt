@@ -1284,10 +1284,12 @@ fun rememberVideoPlayerState(
                     
                     //  保存播放状态（用于本地恢复）
                     savedPosition = player.currentPosition
-                    wasPlaying = isPlaybackActiveForLifecycle(
+                    wasPlaying = shouldPlayOnAfterLeavingApp(
                         isPlaying = player.isPlaying,
                         playWhenReady = player.playWhenReady,
-                        playbackState = player.playbackState
+                        playbackState = player.playbackState,
+                        hasMediaItems = player.mediaItemCount > 0,
+                        hasPlaybackError = player.playerError != null
                     )
                     val isLeavingByNavigation = miniPlayerManager.isLeavingByNavigation
                     
