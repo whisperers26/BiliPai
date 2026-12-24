@@ -7,8 +7,13 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.android.purebilibili.core.plugin.PluginManager
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.data.model.response.Durl
+import com.android.purebilibili.data.model.response.PlayUrlData
 import com.android.purebilibili.data.model.response.VideoTag
 import com.android.purebilibili.data.model.response.ViewInfo
+import com.android.purebilibili.data.repository.VideoRepository
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -28,6 +33,7 @@ import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /**
  * A page two or more levels down leaves composition and releases its player, but keeps this
@@ -99,10 +105,67 @@ class VideoPlaybackViewModelReturnRestoreTest {
         }
     }
 
+    @Test fun lateReturnGetsNewLinksAndKeepsThePage() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(PlayUrlData(quality = 32, durl = listOf(Durl(url = "https://example.com/new.mp4"))))
+            val newPlayer = player()
+
+            returnToNewPlayer(owner, newPlayer)
+
+            val state = owner.uiState.value as VideoPlaybackUiState.Success
+            assertEquals("https://example.com/new.mp4", state.playUrl)
+            assertEquals(listOf("tag"), state.videoTags.map { it.tag_name })
+            assertEquals("en", state.currentAudioLang)
+            assertEquals("zh", state.subtitlePrimaryLanguage)
+            verify(exactly = 1) { newPlayer.setMediaItem(any<MediaItem>()) }
+            coVerify(exactly = 1) { VideoRepository.getPlayUrlDataForPlaybackTransition(BVID, CID, 32, "en") }
+        }
+    }
+
+    @Test fun lateReturnWithoutNetworkKeepsThePage() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(null)
+            val newPlayer = player()
+
+            returnToNewPlayer(owner, newPlayer)
+
+            assertEquals(EXPIRED_URL, (owner.uiState.value as VideoPlaybackUiState.Success).playUrl)
+            verify(exactly = 1) { newPlayer.setMediaItem(any<MediaItem>()) }
+        }
+    }
+
+    @Test fun expiredLinksDoNotInterruptAPlayerThatIsStillFine() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, keptPlayer ->
+            answerPlayUrlWith(null)
+            every { keptPlayer.playbackState } returns Player.STATE_READY
+            every { keptPlayer.mediaItemCount } returns 1
+            owner.setPlaybackPreparationAllowed(true)
+            owner.reload()
+            runCurrent()
+
+            coVerify(exactly = 0) { VideoRepository.getPlayUrlDataForPlaybackTransition(any(), any(), any(), any()) }
+            verify(exactly = 0) { keptPlayer.setMediaItem(any<MediaItem>()) }
+        }
+    }
+
+    private fun answerPlayUrlWith(data: PlayUrlData?) = coEvery {
+        VideoRepository.getPlayUrlDataForPlaybackTransition(any(), any(), any(), any())
+    } returns data
+
+    private fun TestScope.returnToNewPlayer(owner: VideoPlaybackViewModel, newPlayer: ExoPlayer) {
+        owner.setPlaybackPreparationAllowed(false)
+        owner.reload()
+        runCurrent()
+        owner.attachPlayer(newPlayer)
+        owner.setPlaybackPreparationAllowed(true)
+        runCurrent()
+    }
+
     private suspend fun TestScope.withLoadedPage(
+        playUrl: String = "https://example.com/video.mp4",
         block: suspend TestScope.(VideoPlaybackViewModel, ExoPlayer) -> Unit,
     ) {
-        mockkObject(SettingsManager, PluginManager)
+        mockkObject(SettingsManager, PluginManager, VideoRepository)
         val application = mockk<Application>(relaxed = true)
         every { application.applicationContext } returns application
         every { SettingsManager.getPlaybackCdnPreference(application) } returns flowOf("base_url")
@@ -112,12 +175,12 @@ class VideoPlaybackViewModelReturnRestoreTest {
         try {
             val firstPlayer = player()
             owner.attachPlayer(firstPlayer)
-            owner.showLoadedVideo()
+            owner.showLoadedVideo(playUrl)
             runCurrent()
             block(owner, firstPlayer)
         } finally {
             owner.viewModelScope.cancel()
-            unmockkObject(SettingsManager, PluginManager)
+            unmockkObject(SettingsManager, PluginManager, VideoRepository)
         }
     }
 
@@ -130,11 +193,14 @@ class VideoPlaybackViewModelReturnRestoreTest {
     private fun VideoPlaybackViewModel.reload() = loadVideo(bvid = BVID, cid = CID, autoPlay = true)
 
     @Suppress("UNCHECKED_CAST")
-    private fun VideoPlaybackViewModel.showLoadedVideo() {
+    private fun VideoPlaybackViewModel.showLoadedVideo(playUrl: String) {
         val field = javaClass.getDeclaredField("_uiState").apply { isAccessible = true }
         (field.get(this) as MutableStateFlow<VideoPlaybackUiState>).value = VideoPlaybackUiState.Success(
             info = ViewInfo(bvid = BVID, cid = CID),
-            playUrl = "https://example.com/video.mp4",
+            playUrl = playUrl,
+            currentQuality = 32,
+            currentAudioLang = "en",
+            subtitlePrimaryLanguage = "zh",
             videoTags = listOf(VideoTag(tag_name = "tag")),
         )
     }
@@ -142,5 +208,6 @@ class VideoPlaybackViewModelReturnRestoreTest {
     private companion object {
         const val BVID = "BV1return"
         const val CID = 7L
+        const val EXPIRED_URL = "https://example.com/video.mp4?deadline=1"
     }
 }

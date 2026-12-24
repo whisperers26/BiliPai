@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import com.android.purebilibili.core.cache.PlayUrlCache
+import com.android.purebilibili.core.cache.arePlayUrlsExpired
 import com.android.purebilibili.core.cooldown.PlaybackCooldownManager
 import com.android.purebilibili.core.lifecycle.BackgroundManager
 import com.android.purebilibili.core.plugin.PluginManager
@@ -3283,7 +3284,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             } else if (currentSuccess.info.cid > 0L) {
                 currentCid = currentSuccess.info.cid
             }
-            if (playbackPreparationAllowed.value) {
+            // Links last about two hours. A player that has to load again needs fresh ones, on a late
+            // return as well as on the retry after a failed request.
+            val needsFreshLinks = !isPlayerHealthy && arePlayUrlsExpired(
+                urls = listOfNotNull(currentSuccess.playUrl, currentSuccess.audioUrl),
+                nowMs = System.currentTimeMillis(),
+            )
+            if (playbackPreparationAllowed.value && !needsFreshLinks) {
                 restoreLoadedPlayback(playbackRequest, currentSuccess, isSamePlaybackRequest)
             } else {
                 // A page rebuilt on return attaches its new player only when the entry gate opens.
@@ -3291,11 +3298,15 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 activeLoadJob?.cancel()
                 activeLoadJob = viewModelScope.launch {
                     playbackPreparationAllowed.first { it }
+                    val fresh = if (needsFreshLinks) fetchFreshPlayback(currentSuccess) else null
                     val loaded = _uiState.value as? VideoPlaybackUiState.Success ?: return@launch
                     if (loaded.info.bvid == currentSuccess.info.bvid &&
-                        loaded.info.cid == currentSuccess.info.cid
+                        loaded.info.cid == currentSuccess.info.cid && pendingPageSwitchCid == null
                     ) {
-                        restoreLoadedPlayback(playbackRequest, loaded, isSamePlaybackRequest)
+                        // Without fresh links the old ones still get their chance, for example from the media cache.
+                        val restored = fresh?.let { loaded.withStreamPlayback(it) } ?: loaded
+                        _uiState.value = restored
+                        restoreLoadedPlayback(playbackRequest, restored, isSamePlaybackRequest, fresh?.cdn)
                     }
                 }
             }
@@ -3867,6 +3878,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         playbackRequest: PlaybackRequest,
         currentSuccess: VideoPlaybackUiState.Success,
         isSamePlaybackRequest: Boolean,
+        freshLinks: PlaybackCdnCandidateSelection? = null,
     ) {
         val player = exoPlayer
         if (player != null) {
@@ -3905,6 +3917,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     adaptiveDashSource = currentSuccess.adaptiveDashSource,
                     startPositionMs = restorePositionMs,
                     playWhenReady = shouldAutoPlay,
+                    cdnFallbackState = freshLinks?.fallbackState ?: PlaybackCdnFallbackState.Inactive,
+                    cdnCacheKeysByUrl = freshLinks?.cdnCacheKeysByUrl.orEmpty(),
                 )
                 Logger.d(
                     "PlayerVM",
@@ -8227,6 +8241,21 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 adaptiveDashSource = selection.adaptiveDashSource
             )
         )
+    }
+
+    /** New links for the quality and language [current] already plays, or null when they cannot be fetched. */
+    private suspend fun fetchFreshPlayback(current: VideoPlaybackUiState.Success): StreamPlayback? = try {
+        VideoRepository.getPlayUrlDataForPlaybackTransition(
+            bvid = current.info.bvid,
+            cid = current.info.cid,
+            qn = current.currentQuality,
+            audioLang = current.currentAudioLang
+        )?.let { resolveStreamPlayback(current, it) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.w("PlayerVM", "Could not refresh expired links for ${current.info.bvid}", e)
+        null
     }
 
     private fun VideoPlaybackUiState.Success.withStreamPlayback(playback: StreamPlayback) = copy(
