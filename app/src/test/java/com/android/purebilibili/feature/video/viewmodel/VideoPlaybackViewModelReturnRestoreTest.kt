@@ -189,6 +189,23 @@ class VideoPlaybackViewModelReturnRestoreTest {
         }
     }
 
+    @Test fun qualityOfAnExpiredListIsAskedForAgain() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            answerHdrWith(HDR_LINKS)
+            returnToNewPlayer(owner, loadingPlayer())
+
+            owner.chooseHdr(cached = listOf(125, 32).map {
+                DashVideo(id = it, baseUrl = "https://example.com/old$it.m4s?deadline=1")
+            })
+            runCurrent()
+
+            val state = owner.uiState.value as VideoPlaybackUiState.Success
+            assertEquals(125, state.currentQuality)
+            assertEquals(HDR_URL, state.playUrl)
+        }
+    }
+
     @Test fun qualityChangeKeepsTheAudioLanguage() = runTest(dispatcher) {
         withLoadedPage { owner, _ ->
             answerHdrWith(HDR_LINKS)
@@ -329,6 +346,14 @@ class VideoPlaybackViewModelReturnRestoreTest {
         every { player.playbackState } returns Player.STATE_IDLE
         every { player.playerError } returns null
         every { player.mediaItemCount } returns 0
+    }
+
+    /** A player that reports its media once it has been prepared. */
+    private fun loadingPlayer() = player().also { player ->
+        var prepared = false
+        every { player.prepare() } answers { prepared = true }
+        every { player.playbackState } answers { if (prepared) Player.STATE_BUFFERING else Player.STATE_IDLE }
+        every { player.mediaItemCount } answers { if (prepared) 1 else 0 }
     }
 
     private fun VideoPlaybackViewModel.reload() = loadVideo(bvid = BVID, cid = CID, autoPlay = true)

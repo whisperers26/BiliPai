@@ -7903,7 +7903,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
 
         val hasCachedDashTracks = current.cachedDashVideos.isNotEmpty()
-        val cacheContainsRequestedQuality = current.cachedDashVideos.any { it.id == qualityId }
+        // Links last about two hours, so a quality of an older list has to be asked for again.
+        val cachedVideos = current.cachedDashVideos.takeUnless { videos ->
+            qualityId > 0 && arePlayUrlsExpired(videos.map { it.getValidUrl() }, System.currentTimeMillis())
+        }.orEmpty()
+        val cacheContainsRequestedQuality = cachedVideos.any { it.id == qualityId }
         val appApiCooldownRemainingMs = VideoRepository.getAppApiCooldownRemainingMs()
         if (
             shouldBlockPremiumQualitySwitchDuringCooldown(
@@ -7950,7 +7954,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
                 val result = playbackUseCase.changeQualityFromCache(
                     qualityId = qualityId,
-                    cachedVideos = current.cachedDashVideos,
+                    cachedVideos = cachedVideos,
                     cachedAudios = current.cachedDashAudios,
                     cachedDash = current.cachedDash,
                     currentPos = currentPos,
