@@ -2204,8 +2204,8 @@ fun AppNavigation(
                 targetKey: BiliPaiNavKey?,
             ) {
                 val manager = miniPlayerManager ?: return
-                // Returning to a retained detail is a session replacement, not a mini/audio exit.
-                if (targetKey is BiliPaiNavKey.VideoDetail) {
+                // Returning to a retained player page is a session replacement, not a mini/audio exit.
+                if (returnsToPageWithOwnPlayback(targetKey)) {
                     manager.markLeavingByNavigation(expectedBvid = videoKey.bvid, forceStop = true)
                     return
                 }
