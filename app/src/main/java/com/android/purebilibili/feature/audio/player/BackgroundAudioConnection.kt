@@ -91,7 +91,11 @@ internal class BackgroundAudioConnection(
         val prepared = remote.sendCustomCommand(SessionCommand(AUDIO_PREPARE, Bundle.EMPTY), snapshot.toAudioBundle())
             .awaitBackgroundAudio()
         promotionPending = false
-        if (prepared.resultCode != SessionResult.RESULT_SUCCESS) return@withBackgroundAudioTimeout false
+        if (prepared.resultCode != SessionResult.RESULT_SUCCESS) {
+            // The service closes itself after a failed command and would never answer the close of this client.
+            detach()
+            return@withBackgroundAudioTimeout false
+        }
         active = true
         val positionMs = commitLocal()
         if (positionMs == null) {
@@ -101,7 +105,7 @@ internal class BackgroundAudioConnection(
         val committed = remote.sendCustomCommand(SessionCommand(AUDIO_COMMIT, Bundle.EMPTY),
             Bundle().apply { putLong("position_ms", positionMs) }).awaitBackgroundAudio()
         if (committed.resultCode != SessionResult.RESULT_SUCCESS) {
-            active = false
+            detach()
             return@withBackgroundAudioTimeout false
         }
         onState(remote)

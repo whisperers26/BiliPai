@@ -4,8 +4,13 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Bundle
 import android.os.Looper
+import androidx.media3.session.MediaController
+import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.android.purebilibili.feature.video.player.PlayMode
 import com.android.purebilibili.feature.video.player.PlaylistItem
 import kotlinx.coroutines.CoroutineStart
@@ -107,14 +112,42 @@ class BackgroundAudioServiceStartTest {
         assertNotNull(shadowOf(service).lastForegroundNotification)
 
         service.onStartCommand(Intent(BackgroundAudioService.ACTION_CLOSE), 0, 2)
-        val deadline = System.currentTimeMillis() + 5_000L
-        while (!shadowOf(service).isStoppedBySelf && System.currentTimeMillis() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(10L)
-        }
+        awaitOnMainThread { shadowOf(service).isStoppedBySelf }
 
         assertTrue(shadowOf(service).isStoppedBySelf)
         assertTrue(shadowOf(service).isForegroundStopped)
         assertEquals(2, shadowOf(service).stopSelfId)
+    }
+
+    @Test
+    fun closeCommandIsAnsweredBeforeTheSessionIsReleased() = assertAnswered(AUDIO_CLOSE, SessionResult.RESULT_SUCCESS)
+
+    @Test
+    fun failedCommandIsAnsweredBeforeTheSessionIsReleased() =
+        assertAnswered(AUDIO_COMMIT, SessionResult.RESULT_ERROR_UNKNOWN)
+
+    private fun assertAnswered(command: String, resultCode: Int) {
+        // Only the real main dispatcher runs the command inside the media3 callback, as on a device.
+        Dispatchers.resetMain()
+        val session = createService().onGetSession(
+            MediaSession.ControllerInfo.createTestOnlyControllerInfo(app.packageName, 0, 0, 0, 0, true, Bundle.EMPTY, false)
+        )
+        val connecting = MediaController.Builder(app, checkNotNull(session).token).buildAsync()
+        awaitOnMainThread { connecting.isDone }
+
+        val answer = connecting.get().sendCustomCommand(SessionCommand(command, Bundle.EMPTY), Bundle.EMPTY)
+        awaitOnMainThread { answer.isDone }
+
+        assertTrue(answer.isDone)
+        assertEquals(resultCode, answer.get().resultCode)
+        connecting.get().release()
+    }
+
+    private fun awaitOnMainThread(done: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (!done() && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10L)
+        }
     }
 }

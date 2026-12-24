@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 /** Owns only an audio renderer, a bounded transport queue and the system media session. */
 class BackgroundAudioService : MediaSessionService() {
@@ -258,7 +259,11 @@ class BackgroundAudioService : MediaSessionService() {
                             }
                             persist()
                         }
-                        AUDIO_CLOSE -> closeSession()
+                        AUDIO_CLOSE -> {
+                            result.answerBeforeClosing(SessionResult.RESULT_SUCCESS)
+                            closeSession()
+                            return@launch
+                        }
                         else -> error("Unsupported audio command")
                     }
                     result.set(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -267,12 +272,21 @@ class BackgroundAudioService : MediaSessionService() {
                     throw e
                 } catch (e: Exception) {
                     preparing = null
-                    result.set(SessionResult(SessionResult.RESULT_ERROR_UNKNOWN))
+                    result.answerBeforeClosing(SessionResult.RESULT_ERROR_UNKNOWN)
                     closeSession()
                 }
             }
             return result
         }
+    }
+
+    /**
+     * media3 sends an answer only after the command callback has returned, and only while the session exists.
+     * A client without its answer stays bound to the closed service until its own timeout.
+     */
+    private suspend fun SettableFuture<SessionResult>.answerBeforeClosing(resultCode: Int) {
+        set(SessionResult(resultCode))
+        yield()
     }
 
     private suspend fun prepare(request: BackgroundAudioSnapshot, resume: Boolean) {
