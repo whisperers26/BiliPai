@@ -535,6 +535,19 @@ internal fun shouldKeepPlaybackSessionActiveForSharedReturnMorph(
 }
 
 /**
+ * 关闭中的页面让位给另一个视频后不再复活：紧接着的第二次返回会离开那个视频，
+ * 此时栈顶不再是视频详情，但先关闭的页面可能还在播放退出动画。重新成为栈顶时才清除。
+ */
+internal class ClosingVideoYield {
+    private var yielded = false
+
+    fun update(isVisible: Boolean, isAnotherVideoActive: Boolean): Boolean {
+        yielded = !isVisible && (yielded || isAnotherVideoActive)
+        return yielded
+    }
+}
+
+/**
  * 返回 shared morph 时强制展开详情播放器视口。
  *
  * 用户在简介/相关列表下滑后，inline 播放器会折叠到很矮的高度；若此时手势返回，

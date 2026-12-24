@@ -708,6 +708,18 @@ class VideoDetailReturnCoverPolicyTest {
     }
 
     @Test
+    fun `closing video stays silent when a second back leaves the other video too`() {
+        val closing = ClosingVideoYield()
+        assertFalse(closing.update(isVisible = true, isAnotherVideoActive = false))
+        // Back to another video, then on to a list while the first page is still closing.
+        assertTrue(closing.update(isVisible = false, isAnotherVideoActive = true))
+        assertTrue(closing.update(isVisible = false, isAnotherVideoActive = false))
+        // Being the visible page again starts over: its own return to a list keeps playing.
+        assertFalse(closing.update(isVisible = true, isAnotherVideoActive = false))
+        assertFalse(closing.update(isVisible = false, isAnotherVideoActive = false))
+    }
+
+    @Test
     fun `shared return morph keeps playback session after stack pop`() {
         // 轻滑即松：栈已非详情但 exit morph 仍在 → 必须保活，否则前半段黑壳。
         assertTrue(
