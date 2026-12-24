@@ -66,6 +66,19 @@ class VideoPlayerCoverPolicyTest {
     }
 
     @Test
+    fun manuallyStartedVideoKeepsItsControlsAboveTheCover() {
+        fun zIndex(waitingForTap: Boolean, returning: Boolean = false) = resolveVideoPlayerCoverLayerZIndex(
+            playbackIntent = VideoSharedTransitionPlaybackIntent.CoverFirst,
+            forceCoverDuringReturnAnimation = returning,
+            shouldKeepCoverForManualStart = waitingForTap,
+            hasManualStartPlaybackIntent = true,
+        )
+        assertEquals(-1f, zIndex(waitingForTap = false))
+        assertEquals(100f, zIndex(waitingForTap = true))
+        assertEquals(100f, zIndex(waitingForTap = false, returning = true))
+    }
+
+    @Test
     fun verticalVideo_fillsPlayerViewportDuringCoverPhase() {
         assertTrue(
             resolveVideoPlayerEntryPresentationSpec(

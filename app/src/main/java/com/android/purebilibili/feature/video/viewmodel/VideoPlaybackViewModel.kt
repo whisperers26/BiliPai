@@ -3283,66 +3283,21 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             } else if (currentSuccess.info.cid > 0L) {
                 currentCid = currentSuccess.info.cid
             }
-            if (player != null) {
-                val shouldSoftRestorePlayer =
-                    shouldRestoreAttachedPlayerFromLoadedUi(
-                        force = playbackRequest.force,
-                        requestBvid = playbackRequest.bvid,
-                        requestCid = playbackRequest.cid,
-                        requestAudioLang = playbackRequest.audioLang,
-                        ignoreSavedProgress = playbackRequest.ignoreSavedProgress,
-                        videoCodecOverride = playbackRequest.videoCodecOverride,
-                        loadedBvid = currentSuccess.info.bvid,
-                        loadedCid = currentSuccess.info.cid,
-                        loadedAudioLang = currentSuccess.currentAudioLang,
-                        loadedDirectPlayUrlAvailable = currentSuccess.playUrl.isNotBlank(),
-                        loadedAdaptiveDashSourceAvailable = currentSuccess.adaptiveDashSource != null,
-                        attachedPlayerMediaItemCount = player.mediaItemCount,
-                    ) ||
-                        // 已有 media 但会话不健康（从子详情返回常见）：仍保留 Success UI，只重绑播放器
-                        !isPlayerHealthy ||
-                        !isPlayerPlayingSameVideo
-
-                if (shouldSoftRestorePlayer) {
-                    val restorePositionMs = playbackUseCase.getCachedPosition(currentBvid, currentCid)
-                    val shouldAutoPlay = playbackRequest.autoPlay ?: appContext?.let {
-                        com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(it)
-                    } ?: true
-                    relatedPlaybackPreparedToken = currentLoadRequestToken
-                    relatedFirstFrameToken = -1L
-                    playResolvedPlayback(
-                        videoUrl = currentSuccess.playUrl,
-                        audioUrl = currentSuccess.audioUrl,
-                        adaptiveDashSource = currentSuccess.adaptiveDashSource,
-                        startPositionMs = restorePositionMs,
-                        playWhenReady = shouldAutoPlay,
-                    )
-                    Logger.d(
-                        "PlayerVM",
-                        "Restored player for ${playbackRequest.bvid} keeping loaded detail UI (no skeleton)"
-                    )
-                } else {
-                    relatedPlaybackPreparedToken = currentLoadRequestToken
-                    if (playbackStallRecoveryFirstFrameRendered || player.isPlaying) {
-                        relatedFirstFrameToken = currentLoadRequestToken
-                    }
-                    com.android.purebilibili.core.player.PlayerVolumeController.applyPreferredVolume(player)
-                    val shouldAutoPlay = playbackRequest.autoPlay ?: appContext?.let {
-                        com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(it)
-                    } ?: true
-                    if (shouldAutoPlay && !player.isPlaying) {
-                        player.play()
-                    }
-                    Logger.d(
-                        "PlayerVM",
-                        "🎯 ${playbackRequest.bvid} UI already loaded and player healthy, skip reload autoPlay=$shouldAutoPlay"
-                    )
-                }
+            if (playbackPreparationAllowed.value) {
+                restoreLoadedPlayback(playbackRequest, currentSuccess, isSamePlaybackRequest)
             } else {
-                Logger.d(
-                    "PlayerVM",
-                    "Keep loaded detail UI for ${playbackRequest.bvid}; player not attached yet"
-                )
+                // A page rebuilt on return attaches its new player only when the entry gate opens.
+                // Until then exoPlayer is still the one released when the page was covered.
+                activeLoadJob?.cancel()
+                activeLoadJob = viewModelScope.launch {
+                    playbackPreparationAllowed.first { it }
+                    val loaded = _uiState.value as? VideoPlaybackUiState.Success ?: return@launch
+                    if (loaded.info.bvid == currentSuccess.info.bvid &&
+                        loaded.info.cid == currentSuccess.info.cid
+                    ) {
+                        restoreLoadedPlayback(playbackRequest, loaded, isSamePlaybackRequest)
+                    }
+                }
             }
             restoreSponsorPlaybackState(currentSuccess)
             return
@@ -3906,6 +3861,80 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             }
         }
     }
+
+    /** Puts the media of an already loaded page back into the attached player, keeping its UI. */
+    private fun restoreLoadedPlayback(
+        playbackRequest: PlaybackRequest,
+        currentSuccess: VideoPlaybackUiState.Success,
+        isSamePlaybackRequest: Boolean,
+    ) {
+        val player = exoPlayer
+        if (player != null) {
+            val isPlayerHealthy =
+                player.playbackState in listOf(Player.STATE_READY, Player.STATE_BUFFERING) &&
+                    player.playerError == null
+            val shouldSoftRestorePlayer =
+                shouldRestoreAttachedPlayerFromLoadedUi(
+                    force = playbackRequest.force,
+                    requestBvid = playbackRequest.bvid,
+                    requestCid = playbackRequest.cid,
+                    requestAudioLang = playbackRequest.audioLang,
+                    ignoreSavedProgress = playbackRequest.ignoreSavedProgress,
+                    videoCodecOverride = playbackRequest.videoCodecOverride,
+                    loadedBvid = currentSuccess.info.bvid,
+                    loadedCid = currentSuccess.info.cid,
+                    loadedAudioLang = currentSuccess.currentAudioLang,
+                    loadedDirectPlayUrlAvailable = currentSuccess.playUrl.isNotBlank(),
+                    loadedAdaptiveDashSourceAvailable = currentSuccess.adaptiveDashSource != null,
+                    attachedPlayerMediaItemCount = player.mediaItemCount,
+                ) ||
+                    // 已有 media 但会话不健康（从子详情返回常见）：仍保留 Success UI，只重绑播放器
+                    !isPlayerHealthy ||
+                    !isSamePlaybackRequest
+
+            if (shouldSoftRestorePlayer) {
+                val restorePositionMs = playbackUseCase.getCachedPosition(currentBvid, currentCid)
+                val shouldAutoPlay = playbackRequest.autoPlay ?: appContext?.let {
+                    com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(it)
+                } ?: true
+                relatedPlaybackPreparedToken = currentLoadRequestToken
+                relatedFirstFrameToken = -1L
+                playResolvedPlayback(
+                    videoUrl = currentSuccess.playUrl,
+                    audioUrl = currentSuccess.audioUrl,
+                    adaptiveDashSource = currentSuccess.adaptiveDashSource,
+                    startPositionMs = restorePositionMs,
+                    playWhenReady = shouldAutoPlay,
+                )
+                Logger.d(
+                    "PlayerVM",
+                    "Restored player for ${playbackRequest.bvid} keeping loaded detail UI (no skeleton)"
+                )
+            } else {
+                relatedPlaybackPreparedToken = currentLoadRequestToken
+                if (playbackStallRecoveryFirstFrameRendered || player.isPlaying) {
+                    relatedFirstFrameToken = currentLoadRequestToken
+                }
+                com.android.purebilibili.core.player.PlayerVolumeController.applyPreferredVolume(player)
+                val shouldAutoPlay = playbackRequest.autoPlay ?: appContext?.let {
+                    com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(it)
+                } ?: true
+                if (shouldAutoPlay && !player.isPlaying) {
+                    player.play()
+                }
+                Logger.d(
+                    "PlayerVM",
+                    "🎯 ${playbackRequest.bvid} UI already loaded and player healthy, skip reload autoPlay=$shouldAutoPlay"
+                )
+            }
+        } else {
+            Logger.d(
+                "PlayerVM",
+                "Keep loaded detail UI for ${playbackRequest.bvid}; player not attached yet"
+            )
+        }
+    }
+
     /**
      * Schedule a non-blocking HDR auto-upgrade after SDR fast-start playback.
      *

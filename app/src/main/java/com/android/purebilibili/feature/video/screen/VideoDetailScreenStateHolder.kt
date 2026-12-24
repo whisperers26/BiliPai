@@ -2235,10 +2235,22 @@ internal fun VideoDetailScreenStateHolder(
         initialValue = playerState.debugInfo.value.firstFrame.equals("rendered", ignoreCase = true),
         lifecycle = lifecycleOwner.lifecycle,
     )
+    val isEntryCoverReleased = rememberVideoDetailEntryCoverReleased(
+        bvid = currentBvid,
+        cid = playbackTargetCid,
+        waitingForFirstFrame = isVideoDetailFirstFrameOverdueCandidate(
+            isVisible = isVisible,
+            isPortraitFullscreen = isPortraitFullscreen,
+            entryTransitionFinished = entryTransitionFinished,
+            isLoading = uiState is VideoPlaybackUiState.Loading,
+            hasRenderedFirstFrame = hasRenderedFirstFrameForReturn,
+        ),
+    )
+    val entryCoverCanLeave = hasRenderedFirstFrameForReturn || isEntryCoverReleased
     val entryFirstFrameReveal = rememberVideoDetailFirstFrameReveal(
         bvid = currentBvid,
         cid = playbackTargetCid,
-        hasRenderedFirstFrame = hasRenderedFirstFrameForReturn,
+        hasRenderedFirstFrame = entryCoverCanLeave,
         enabled = transitionEnabled && hasResidentReturnCover,
     )
     // 全量 Success 但无首帧 / 强制封面 UI 时禁止 LIVE，避免黑壳缩回。
@@ -3932,7 +3944,7 @@ internal fun VideoDetailScreenStateHolder(
                         largeScreenGeometry, largeScreenTransition, videoCardDepthBackgroundState,
                         returnMediaGeometry,
                         entryOwnsMiuixCardTransition, isCommittedCardReturn, residentCoverSource,
-                        uiState is VideoPlaybackUiState.Loading, hasRenderedFirstFrameForReturn,
+                        uiState is VideoPlaybackUiState.Loading, entryCoverCanLeave,
                         entryFirstFrameReveal, isTabletopHalfFullscreen,
                     ) {
                         { playerModifier ->
@@ -3949,7 +3961,7 @@ internal fun VideoDetailScreenStateHolder(
                                 },
                                 isCommittedReturn = isCommittedCardReturn,
                                 coverSource = residentCoverSource,
-                                hasRenderedFirstFrame = hasRenderedFirstFrameForReturn,
+                                hasRenderedFirstFrame = entryCoverCanLeave,
                                 entryCoverAlphaProvider = { 1f - entryFirstFrameReveal.value },
                                 detailContentLoading = uiState is VideoPlaybackUiState.Loading,
                                 followProgressEnabledProvider = videoCardDepthBackgroundState
@@ -4895,7 +4907,7 @@ internal fun VideoDetailScreenStateHolder(
                                     (entryOwnsMiuixCardTransition ||
                                         (deferVideoDetailEntryLoad && shellSharedBoundsLikely)) &&
                                         currentBvid == bvid &&
-                                        !hasRenderedFirstFrameForReturn,
+                                        !entryCoverCanLeave,
                                 entryCoverAlpha = if (
                                     currentBvid == bvid &&
                                     (entryOwnsMiuixCardTransition ||

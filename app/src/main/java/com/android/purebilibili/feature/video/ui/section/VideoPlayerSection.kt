@@ -4402,6 +4402,7 @@ private fun VideoPlayerSectionContent(
         playbackIntent = videoSharedPlaybackIntent,
         forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation,
         shouldKeepCoverForManualStart = keepCoverForManualStart,
+        hasManualStartPlaybackIntent = hasManualStartPlaybackIntent,
     )
 
     val coverVisibility = remember(currentPlaybackIdentity) {
