@@ -1176,11 +1176,14 @@ internal fun resolveVideoPlayerCoverLayerZIndex(
     playbackIntent: VideoSharedTransitionPlaybackIntent,
     forceCoverDuringReturnAnimation: Boolean,
     shouldKeepCoverForManualStart: Boolean,
+    hasManualStartPlaybackIntent: Boolean = false,
 ): Float {
+    // After the user starts playback the cover only bridges the wait for the first frame,
+    // so it goes below the controls just like with autoplay.
     return if (
         forceCoverDuringReturnAnimation ||
         shouldKeepCoverForManualStart ||
-        playbackIntent == VideoSharedTransitionPlaybackIntent.CoverFirst
+        (playbackIntent == VideoSharedTransitionPlaybackIntent.CoverFirst && !hasManualStartPlaybackIntent)
     ) {
         100f
     } else {
