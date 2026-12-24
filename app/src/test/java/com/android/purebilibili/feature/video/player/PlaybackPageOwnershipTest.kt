@@ -6,6 +6,32 @@ import kotlin.test.assertTrue
 
 class PlaybackPageOwnershipTest {
     @Test
+    fun onlyTheActivePageDecidesOverASharedPlayer() {
+        val ownership = PlaybackPageOwnership()
+        val player = Any()
+        val parent = Any()
+        val child = Any()
+        ownership.setActiveInPage(player, child, active = true)
+        assertTrue(ownership.isActiveInOtherPage(player, parent))
+        assertFalse(ownership.isActiveInOtherPage(player, child))
+
+        // Audio mode keeps both pages of its video active; the lower one leaves without taking the upper along.
+        ownership.setActiveInPage(player, parent, active = true)
+        ownership.setActiveInPage(player, parent, active = false)
+        assertTrue(ownership.isActiveInOtherPage(player, parent))
+
+        // Back: the parent takes over first, and the child's later cleanup must not undo that.
+        ownership.setActiveInPage(player, parent, active = true)
+        ownership.setActiveInPage(player, child, active = false)
+        assertTrue(ownership.isActiveInOtherPage(player, child))
+
+        // A page that covers both leaves no owner, so either of them may still silence the player.
+        ownership.setActiveInPage(player, parent, active = false)
+        assertFalse(ownership.isActiveInOtherPage(player, child))
+        assertFalse(ownership.isActiveInOtherPage(player, parent))
+    }
+
+    @Test
     fun returningFromChildKeepsParentPlayerRetained() {
         val ownership = PlaybackPageOwnership()
         val parent = Any()

@@ -149,6 +149,21 @@ class BiliPaiReturnSessionStateTest {
     }
 
     @Test
+    fun onlyTheVideoBeingLeftWakesThePageBelowIt() {
+        val child = BiliPaiNavKey.VideoDetail(bvid = "BV_CHILD", openId = 3L)
+        val parent = BiliPaiNavKey.VideoDetail(bvid = "BV_PARENT", openId = 2L)
+        val returning = BiliPaiReturnSessionState().markReturning(nowMillis = 1_000L, videoKey = child)
+
+        assertTrue(returning.isLeavingVideo(child))
+        // After the pop the parent is on top, and the page below it must stay silent.
+        assertTrue(returning.isReturningFromDetail)
+        assertFalse(returning.isLeavingVideo(parent))
+        // The child's late cleanup marks a return again without leaving another video.
+        assertFalse(returning.markReturning(nowMillis = 2_000L).isLeavingVideo(parent))
+        assertFalse(returning.clearReturning().isLeavingVideo(child))
+    }
+
+    @Test
     fun clearReturningKeepsSourceRouteForNextSharedElementMatch() {
         val state = BiliPaiReturnSessionState()
             .recordVideoSource(

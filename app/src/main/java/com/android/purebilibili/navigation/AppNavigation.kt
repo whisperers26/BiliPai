@@ -907,8 +907,9 @@ fun AppNavigation(
                 cardTransitionEnabled = cardTransitionEnabled
             )
         }
-        fun markVideoReturnSession(): BiliPaiReturnSessionState {
-            navigation3ReturnSession = navigation3ReturnSession.markReturning(SystemClock.uptimeMillis())
+        fun markVideoReturnSession(leavingVideoKey: BiliPaiNavKey? = null): BiliPaiReturnSessionState {
+            navigation3ReturnSession = navigation3ReturnSession
+                .markReturning(SystemClock.uptimeMillis(), leavingVideoKey)
             return navigation3ReturnSession
         }
         val isAtMainHostRoot = navigation3BackStack.lastOrNull() == BiliPaiNavKey.MainHost
@@ -2195,7 +2196,7 @@ fun AppNavigation(
                 val fromRoute = navigation3BackStack.lastOrNull()?.toLegacyRoute()
                 val targetRoute = targetKey?.toLegacyRoute()
                 if (isVideoDetailRoute(fromRoute) && isVideoCardReturnTargetRoute(targetRoute)) {
-                    markVideoReturnSession()
+                    markVideoReturnSession(leavingVideoKey = navigation3BackStack.lastOrNull())
                 }
             }
 
@@ -3657,7 +3658,7 @@ fun AppNavigation(
                                     )
                             val activateVideoBackPreviewPlayback =
                                 bindVideoBackPreviewPlayer &&
-                                    navigation3ReturnSession.isReturningFromDetail
+                                    navigation3ReturnSession.isLeavingVideo(navigation3BackStack.lastOrNull())
                             val videoDetailPlaybackSessionActive =
                                 shouldActivateVideoDetailPlaybackSession(
                                     currentKey = navigation3BackStack.lastOrNull(),
@@ -3715,6 +3716,9 @@ fun AppNavigation(
                                 isVisible = videoDetailPlaybackSessionActive &&
                                     navigation3BackStack.lastOrNull() !is BiliPaiNavKey.AudioMode,
                                 isPlaybackSessionActive = videoDetailPlaybackSessionActive,
+                                isAnotherVideoActive = navigation3BackStack.lastOrNull().let {
+                                    it is BiliPaiNavKey.VideoDetail && it != videoKey
+                                },
                                 isOrientationOwner = navigation3BackStack.lastOrNull() == videoKey,
                                 startInFullscreen = videoKey.fullscreen,
                                 startAudioFromRoute = videoKey.startAudio,

@@ -520,14 +520,31 @@ internal fun shouldTreatVideoDetailExitTransitionInProgress(
  * 所以往往复现不了。
  *
  * 规则：栈顶可见 **或**（shell shared 且正在 exit transition）→ 保活。
+ *
+ * 例外：返回到另一个视频详情时不保活。重新激活会让正在关闭的页面再次起播并抢走音频焦点，
+ * 刚恢复播放的上一个视频随即被暂停；画面停在最后一帧即可。
  */
 internal fun shouldKeepPlaybackSessionActiveForSharedReturnMorph(
     isVisible: Boolean,
     sharedBoundsActive: Boolean,
     isExitTransitionInProgress: Boolean,
+    isAnotherVideoActive: Boolean = false,
 ): Boolean {
     if (isVisible) return true
-    return sharedBoundsActive && isExitTransitionInProgress
+    return sharedBoundsActive && isExitTransitionInProgress && !isAnotherVideoActive
+}
+
+/**
+ * 关闭中的页面让位给另一个视频后不再复活：紧接着的第二次返回会离开那个视频，
+ * 此时栈顶不再是视频详情，但先关闭的页面可能还在播放退出动画。重新成为栈顶时才清除。
+ */
+internal class ClosingVideoYield {
+    private var yielded = false
+
+    fun update(isVisible: Boolean, isAnotherVideoActive: Boolean): Boolean {
+        yielded = !isVisible && (yielded || isAnotherVideoActive)
+        return yielded
+    }
 }
 
 /**
