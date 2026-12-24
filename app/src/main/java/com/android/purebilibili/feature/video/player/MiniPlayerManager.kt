@@ -161,10 +161,13 @@ internal fun shouldClearPlaybackNotificationOnNavigationExit(
 
 internal fun shouldHandleNavigationLeaveForBvid(
     expectedBvid: String?,
-    currentBvid: String?
+    currentBvid: String?,
+    isNonVideoPageSession: Boolean = false,
 ): Boolean {
     val expected = expectedBvid?.trim().orEmpty()
     val current = currentBvid?.trim().orEmpty()
+    // A closing video must not stop the live room or bangumi that already took the session back.
+    if (expected.isNotBlank() && isNonVideoPageSession) return false
     if (expected.isBlank() || current.isBlank()) return true
     return expected == current
 }
@@ -1609,6 +1612,10 @@ class MiniPlayerManager private constructor(private val context: Context) :
     val player: ExoPlayer?
         get() = _externalPlayer ?: _player
     
+    /** A live room or bangumi page holds the session: its player is registered, but has no BVID. */
+    private val isNonVideoPageSession: Boolean
+        get() = currentBvid.isNullOrBlank() && _externalPlayer?.let(pageOwnership::isRetained) == true
+
     //  [修复2] 检查是否有外部播放器
     val hasExternalPlayer: Boolean
         get() = _externalPlayer != null
@@ -2091,7 +2098,12 @@ class MiniPlayerManager private constructor(private val context: Context) :
         forceStop: Boolean = false,
         deferPlaybackStop: Boolean = false,
     ) {
-        if (!shouldHandleNavigationLeaveForBvid(expectedBvid = expectedBvid, currentBvid = currentBvid)) {
+        if (!shouldHandleNavigationLeaveForBvid(
+                expectedBvid = expectedBvid,
+                currentBvid = currentBvid,
+                isNonVideoPageSession = isNonVideoPageSession,
+            )
+        ) {
             Logger.d(
                 TAG,
                 "⏭️ markLeavingByNavigation ignored: expected=$expectedBvid, current=$currentBvid"

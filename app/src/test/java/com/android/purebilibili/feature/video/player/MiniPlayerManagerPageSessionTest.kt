@@ -16,6 +16,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -41,6 +42,30 @@ class MiniPlayerManagerPageSessionTest {
         miniMode.value = false
         manager.release()
         unmockkAll()
+    }
+
+    @Test
+    fun `closing video leaves the live room or bangumi that took the session back alone`() {
+        val page = playingPlayer()
+        PagePlaybackSession(manager, page).onPageResumed()
+        takeSession(page)
+
+        manager.markLeavingByNavigation(expectedBvid = "BV_closing")
+
+        verify(exactly = 0) { page.pause() }
+        verify(exactly = 0) { page.volume = 0f }
+        assertSame(page, manager.player)
+    }
+
+    @Test
+    fun `closing video still stops a live room that has no page left to control it`() {
+        val detached = playingPlayer()
+        sessionPlayer.value = detached
+
+        manager.markLeavingByNavigation(expectedBvid = "BV_closing")
+
+        verify { detached.pause() }
+        assertNull(manager.player)
     }
 
     @Test
