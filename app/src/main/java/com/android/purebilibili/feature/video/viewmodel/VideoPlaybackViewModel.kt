@@ -3298,15 +3298,25 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 activeLoadJob?.cancel()
                 activeLoadJob = viewModelScope.launch {
                     playbackPreparationAllowed.first { it }
-                    val fresh = if (needsFreshLinks) fetchFreshPlayback(currentSuccess) else null
+                    // The waiting player holds the play intent, so play, pause and leaving the app still count.
+                    if (needsFreshLinks) exoPlayer?.playWhenReady = shouldAutoPlay(playbackRequest)
+                    val freshData = if (needsFreshLinks) fetchFreshPlayUrlData(currentSuccess) else null
+                    // A part switch under way either replaces this page or, when it fails, brings it back.
+                    while (pageSwitchJob?.isActive == true) pageSwitchJob?.join()
+                    val request = exoPlayer?.takeIf { needsFreshLinks }
+                        ?.let { playbackRequest.copy(autoPlay = it.playWhenReady) } ?: playbackRequest
                     val loaded = _uiState.value as? VideoPlaybackUiState.Success ?: return@launch
                     if (loaded.info.bvid == currentSuccess.info.bvid &&
-                        loaded.info.cid == currentSuccess.info.cid && pendingPageSwitchCid == null
+                        loaded.info.cid == currentSuccess.info.cid
                     ) {
+                        // Chosen for the current state, because the quality may have been changed meanwhile.
                         // Without fresh links the old ones still get their chance, for example from the media cache.
+                        val fresh = freshData?.let {
+                            resolveStreamPlayback(loaded, it, audioQuality = loaded.requestedAudioQuality)
+                        }
                         val restored = fresh?.let { loaded.withStreamPlayback(it) } ?: loaded
                         _uiState.value = restored
-                        restoreLoadedPlayback(playbackRequest, restored, isSamePlaybackRequest, fresh?.cdn)
+                        restoreLoadedPlayback(request, restored, isSamePlaybackRequest, fresh?.cdn)
                     }
                 }
             }
@@ -3873,6 +3883,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    private fun shouldAutoPlay(request: PlaybackRequest): Boolean = request.autoPlay ?: appContext?.let {
+        com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(it)
+    } ?: true
+
     /** Puts the media of an already loaded page back into the attached player, keeping its UI. */
     private fun restoreLoadedPlayback(
         playbackRequest: PlaybackRequest,
@@ -3902,13 +3916,12 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 ) ||
                     // 已有 media 但会话不健康（从子详情返回常见）：仍保留 Success UI，只重绑播放器
                     !isPlayerHealthy ||
+                    freshLinks != null ||
                     !isSamePlaybackRequest
 
             if (shouldSoftRestorePlayer) {
                 val restorePositionMs = playbackUseCase.getCachedPosition(currentBvid, currentCid)
-                val shouldAutoPlay = playbackRequest.autoPlay ?: appContext?.let {
-                    com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(it)
-                } ?: true
+                val shouldAutoPlay = shouldAutoPlay(playbackRequest)
                 relatedPlaybackPreparedToken = currentLoadRequestToken
                 relatedFirstFrameToken = -1L
                 playResolvedPlayback(
@@ -3930,9 +3943,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     relatedFirstFrameToken = currentLoadRequestToken
                 }
                 com.android.purebilibili.core.player.PlayerVolumeController.applyPreferredVolume(player)
-                val shouldAutoPlay = playbackRequest.autoPlay ?: appContext?.let {
-                    com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(it)
-                } ?: true
+                val shouldAutoPlay = shouldAutoPlay(playbackRequest)
                 if (shouldAutoPlay && !player.isPlaying) {
                     player.play()
                 }
@@ -7826,7 +7837,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 .distinct()
         )
 
-        val currentPos = playbackUseCase.getCurrentPosition().coerceAtLeast(0L)
+        // A returned page that still waits for its links has an empty player at 0.
+        val currentPos = if (exoPlayer?.mediaItemCount == 0) playbackUseCase.getCachedPosition(currentBvid, currentCid)
+        else playbackUseCase.getCurrentPosition().coerceAtLeast(0L)
         val playWhenReadyAfterSwitch = exoPlayer?.let { player ->
             resolvePlaybackIntentForSourceReplacement(
                 playWhenReady = player.playWhenReady,
@@ -8192,7 +8205,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     /** Picks the streams of [playUrlData] that match what [current] plays, and the links to load them from. */
     private fun resolveStreamPlayback(
         current: VideoPlaybackUiState.Success,
-        playUrlData: PlayUrlData
+        playUrlData: PlayUrlData,
+        audioQuality: Int? = null
     ): StreamPlayback? {
         //  [新增] 获取音频/视频偏好
         val settingsCodecPreference = appContext?.let {
@@ -8207,7 +8221,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val videoSecondCodecPreference = appContext?.let {
             com.android.purebilibili.core.store.SettingsManager.getVideoSecondCodecSync(it)
         } ?: AVC_CODEC_KEY
-        val audioQualityPreference = appContext?.let { context ->
+        val audioQualityPreference = audioQuality ?: appContext?.let { context ->
             resolveRequestedAudioQuality(
                 defaultAudioQuality = com.android.purebilibili.core.store.player.PlayerSettingsStore
                     .getCachedDefaultAudioQuality(context),
@@ -8246,18 +8260,24 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     }
 
     /** New links for the quality and language [current] already plays, or null when they cannot be fetched. */
-    private suspend fun fetchFreshPlayback(current: VideoPlaybackUiState.Success): StreamPlayback? = try {
-        VideoRepository.getPlayUrlDataForPlaybackTransition(
-            bvid = current.info.bvid,
-            cid = current.info.cid,
-            qn = current.currentQuality,
-            audioLang = current.currentAudioLang
-        )?.let { resolveStreamPlayback(current, it) }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Logger.w("PlayerVM", "Could not refresh expired links for ${current.info.bvid}", e)
-        null
+    private suspend fun fetchFreshPlayUrlData(current: VideoPlaybackUiState.Success): PlayUrlData? {
+        val bvid = current.info.bvid
+        val cid = current.info.cid
+        val quality = current.currentQuality
+        val audioLang = current.currentAudioLang
+        var data: PlayUrlData? = null
+        try {
+            data = VideoRepository.getPlayUrlDataForPlaybackTransition(bvid, cid, quality, audioLang) ?: return null
+            // HDR and some other qualities are missing from the general answer and were asked for by themselves.
+            if (resolveStreamPlayback(current, data)?.selection?.actualQuality != quality) {
+                data = VideoRepository.getPlayUrlData(bvid, cid, quality, audioLang) ?: data
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w("PlayerVM", "Could not refresh expired links for $bvid", e)
+        }
+        return data
     }
 
     private fun VideoPlaybackUiState.Success.withStreamPlayback(playback: StreamPlayback) = copy(
