@@ -56,3 +56,22 @@ internal fun shouldHideLargeScreenVideoAfterReturn(
     isCommittedReturn: Boolean,
     phase: VideoCardTransitionBackgroundPhase,
 ): Boolean = isCommittedReturn && phase == VideoCardTransitionBackgroundPhase.IDLE
+
+/** The cover is drawn above the player and its controls, so a settled page must fade it out. */
+internal fun resolveLargeScreenVideoCoverAlpha(
+    hasNowPlayingBarSnapshot: Boolean,
+    hasRenderedFirstFrame: Boolean,
+    isReturning: Boolean,
+    sourceChromeAlpha: Float,
+    entryCoverAlpha: Float,
+): Float = when {
+    // The bar's own snapshot replaces the cover at the source end of the morph.
+    hasNowPlayingBarSnapshot ->
+        (1f - sourceChromeAlpha) * (if (hasRenderedFirstFrame) entryCoverAlpha else 1f)
+    !hasRenderedFirstFrame -> 1f
+    // Use the same handoff as the source information band; geometry completion alone must not
+    // expose the cover ahead of its chrome. Seek/return owns the pixels immediately if it
+    // interrupts entry.
+    isReturning -> sourceChromeAlpha
+    else -> maxOf(sourceChromeAlpha, entryCoverAlpha)
+}

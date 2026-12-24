@@ -9,6 +9,26 @@ import kotlin.test.assertTrue
 
 class LargeScreenVideoReturnPolicyTest {
     @Test
+    fun videoOpenedFromTheNowPlayingBarUncoversItsPlayer() {
+        fun alpha(rendered: Boolean, chrome: Float = 0f, entryCover: Float = 0f) =
+            resolveLargeScreenVideoCoverAlpha(true, rendered, false, chrome, entryCover)
+        assertEquals(1f, alpha(rendered = false, entryCover = 1f))
+        assertEquals(0.4f, alpha(rendered = true, entryCover = 0.4f))
+        assertEquals(0f, alpha(rendered = true))
+        // The bar snapshot fades in above the cover while the page opens.
+        assertEquals(0.25f, alpha(rendered = false, chrome = 0.75f, entryCover = 1f))
+    }
+
+    @Test
+    fun videoOpenedFromACardKeepsItsCoverHandoff() {
+        fun alpha(rendered: Boolean, returning: Boolean, chrome: Float, entryCover: Float) =
+            resolveLargeScreenVideoCoverAlpha(false, rendered, returning, chrome, entryCover)
+        assertEquals(1f, alpha(rendered = false, returning = false, chrome = 0f, entryCover = 1f))
+        assertEquals(0.6f, alpha(rendered = true, returning = false, chrome = 0f, entryCover = 0.6f))
+        assertEquals(0.2f, alpha(rendered = true, returning = true, chrome = 0.2f, entryCover = 0.6f))
+    }
+
+    @Test
     fun sidePaneDragExpandsOnlyThePlayerViewportAtTheFingerProgress() {
         assertEquals(1200, resolveLargeScreenSidePanelRevealWidthPx(900, 1500, 0.5f))
         assertEquals(900, resolveLargeScreenSidePanelRevealWidthPx(900, 1500, 0f))
