@@ -61,6 +61,8 @@ internal fun resolveRelatedReturnSourceRestoreDecision(
 internal data class BiliPaiReturnSessionState(
     val isReturningFromDetail: Boolean = false,
     val isQuickReturnFromDetail: Boolean = false,
+    /** The detail whose back action was committed, until the returning state is cleared. */
+    val returningVideoKey: BiliPaiNavKey? = null,
     val lastVideoSourceRoute: String? = null,
     val lastVideoSourceKey: String? = null,
     /**
@@ -197,22 +199,36 @@ internal data class BiliPaiReturnSessionState(
         return copy(
             isReturningFromDetail = false,
             isQuickReturnFromDetail = false,
+            returningVideoKey = null,
             detailEnteredAtMillis = nowMillis
         )
     }
 
-    fun markReturning(nowMillis: Long): BiliPaiReturnSessionState {
+    fun markReturning(
+        nowMillis: Long,
+        videoKey: BiliPaiNavKey? = null,
+    ): BiliPaiReturnSessionState {
         val elapsed = detailEnteredAtMillis?.let { nowMillis - it } ?: Long.MAX_VALUE
         return copy(
             isReturningFromDetail = true,
-            isQuickReturnFromDetail = elapsed in 0L..QUICK_RETURN_THRESHOLD_MILLIS
+            isQuickReturnFromDetail = elapsed in 0L..QUICK_RETURN_THRESHOLD_MILLIS,
+            returningVideoKey = videoKey,
         )
     }
+
+    /**
+     * True only before the pop. The returning flag outlives it, and by then the page below the
+     * new top must stay silent: activating it would hand its player the media session and pause
+     * the video that was just returned to.
+     */
+    fun isLeavingVideo(topKey: BiliPaiNavKey?): Boolean =
+        isReturningFromDetail && returningVideoKey != null && returningVideoKey == topKey
 
     fun clearReturning(): BiliPaiReturnSessionState {
         return copy(
             isReturningFromDetail = false,
-            isQuickReturnFromDetail = false
+            isQuickReturnFromDetail = false,
+            returningVideoKey = null,
         )
     }
 }
