@@ -1031,6 +1031,7 @@ fun rememberVideoPlayerState(
     entryTransitionFinished: Boolean = true,
     relatedPublicationAllowed: Boolean = true,
     playbackSessionActive: Boolean = true,
+    isVideoPage: Boolean = true,
 ): VideoPlayerState {
 
     //  尝试复用 MiniPlayerManager 中已加载的 player
@@ -1560,6 +1561,12 @@ fun rememberVideoPlayerState(
         isLeavingByNavigation = miniPlayerManager.isLeavingByNavigation,
         isAudioNowPlayingActive = audioNowPlayingActive,
     )
+    // Effects of one frame apply before its coroutines run, so both pages of a switch see the new owner.
+    // A standalone audio page never goes inactive, so it must not keep a covered video from pausing.
+    DisposableEffect(player, holder, playbackSessionActive) {
+        miniPlayerManager.setPlayerActiveInPage(player, holder, active = playbackSessionActive && isVideoPage)
+        onDispose { miniPlayerManager.setPlayerActiveInPage(player, holder, active = false) }
+    }
     LaunchedEffect(playbackSessionActive, player, ownedByPlaybackHandoff, entryTransitionFinished) {
         if (
             shouldSuspendLocalPlaybackWhenSessionInactive(
@@ -1575,10 +1582,12 @@ fun rememberVideoPlayerState(
                 if (!suspendedByInactiveSession) {
                     wasPlayingBeforeSessionSuspend = player.isPlaying || player.playWhenReady
                 }
-                player.volume = 0f
-                player.playWhenReady = false
-                if (player.isPlaying) {
-                    player.pause()
+                if (!miniPlayerManager.isPlayerActiveInOtherPage(player, holder)) {
+                    player.volume = 0f
+                    player.playWhenReady = false
+                    if (player.isPlaying) {
+                        player.pause()
+                    }
                 }
                 suspendedByInactiveSession = true
                 holder.recordDiagnosticEvent("sessionInactive -> suspendLocalPlayback")

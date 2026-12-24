@@ -308,7 +308,8 @@ fun AudioModeScreen(
             viewModel = viewModel,
             bvid = initialBvid,
             cid = initialCid,
-            fallbackResumePositionMs = initialResumePositionMs
+            fallbackResumePositionMs = initialResumePositionMs,
+            isVideoPage = false,
         )
     } else {
         null

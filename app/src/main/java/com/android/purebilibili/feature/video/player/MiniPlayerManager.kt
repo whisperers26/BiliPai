@@ -1645,6 +1645,12 @@ class MiniPlayerManager private constructor(private val context: Context) :
     internal fun isPlayerRetainedByPage(target: ExoPlayer): Boolean =
         pageOwnership.isRetained(target)
 
+    internal fun setPlayerActiveInPage(target: ExoPlayer, page: Any, active: Boolean) =
+        pageOwnership.setActiveInPage(target, page, active)
+
+    internal fun isPlayerActiveInOtherPage(target: ExoPlayer, page: Any): Boolean =
+        pageOwnership.isActiveInOtherPage(target, page)
+
     /** Whether [target] was playing when another page took the session from it. */
     internal fun consumeInterruptedPlayback(target: ExoPlayer): Boolean =
         pageOwnership.consumeInterrupted(target)
