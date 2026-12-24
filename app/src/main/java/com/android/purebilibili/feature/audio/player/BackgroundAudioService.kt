@@ -74,6 +74,7 @@ class BackgroundAudioService : MediaSessionService() {
     private var committed = false
     private var nativeReleased = false
     private var taskRemoved = false
+    private var lastStartId = 0
     private var restoring: Job? = null
     private val stateStore by lazy { MultiProcessPreferences.get(this, "background_audio") }
     private val snapshotKey = stringPreferencesKey("snapshot")
@@ -137,7 +138,8 @@ class BackgroundAudioService : MediaSessionService() {
         session.takeUnless { taskRemoved || nativeReleased }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (taskRemoved || nativeReleased) return START_NOT_STICKY
+        lastStartId = startId
+        // Every foreground start must be answered, or Android kills this process; also while closing.
         if (intent?.action == ACTION_PROMOTE || intent == null) {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "后台音频", NotificationManager.IMPORTANCE_LOW))
@@ -146,6 +148,11 @@ class BackgroundAudioService : MediaSessionService() {
                     .setContentTitle("BiliPai").setContentText("正在准备后台音频")
                     .setSilent(true).setOngoing(true).build(),
                 if (android.os.Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
+        }
+        if (taskRemoved || nativeReleased) {
+            // A removed task is already closing and ends with the newest start itself.
+            if (nativeReleased) scope.launch { closeSession() }
+            return START_NOT_STICKY
         }
         if (intent == null && snapshot == null) restoring = scope.launch {
             val saved = stateStore.data.first()[snapshotKey]?.let {
@@ -439,8 +446,7 @@ class BackgroundAudioService : MediaSessionService() {
                 if (!player.playWhenReady || player.playbackState == Player.STATE_ENDED) {
                     persist()
                     player.stop()
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    stopUnlessRestarted()
                 }
             }
         }
@@ -542,9 +548,14 @@ class BackgroundAudioService : MediaSessionService() {
                 stateStore.edit { it.remove(snapshotKey) }
             }
         } finally {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopUnlessRestarted()
         }
+    }
+
+    /** Keeps the service for a start that is still on its way, because [onStartCommand] has to answer it. */
+    private fun stopUnlessRestarted() {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(lastStartId)
     }
 
     private fun releaseNativeResources() {
