@@ -1041,7 +1041,7 @@ SettingsSingleChoicePreference(
                         SettingsItemAnchor("playback.playback_cdn_switch_notice") {
                             AppSwitchPreference(
                                 icon = com.android.purebilibili.feature.settings.rememberMaterialSymbol(com.android.purebilibili.R.drawable.ms_notifications_24),
-                                title = playbackSettingTitle("playback.playback_cdn_switch_notice"),
+                                title = settingItemTitle("playback.playback_cdn_switch_notice"),
                                 subtitle = "切换 CDN 或播放线路时显示提示",
                                 checked = playbackCdnSwitchNoticeEnabled,
                                 onCheckedChange = { enabled ->
