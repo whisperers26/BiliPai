@@ -1622,7 +1622,9 @@ fun rememberVideoPlayerState(
             viewModel.attachPlayer(player)
         }
         viewModel.setPlaybackPreparationAllowed(entryTransitionFinished)
-        if (!playbackSessionActive && !miniPlayerManager.isPlayerManaged(player)) {
+        // The manager keeps the player of a covered page until the next video has loaded, so managing it
+        // is no reason to go on: the load would start this video under the next one.
+        if (shouldSuspendLocalPlaybackWhenSessionInactive(playbackSessionActive, ownedByPlaybackHandoff)) {
             viewModel.cancelPendingVideoLoad()
         }
         onDispose { }
