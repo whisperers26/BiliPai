@@ -2458,6 +2458,8 @@ class MiniPlayerManager private constructor(private val context: Context) :
             pageOwnership.markInterrupted(old, wasPlaying = old.playWhenReady)
             old.pause()
             clearExternalPlayerIfMatches(old)
+            // Without a page, nobody else is left to release it.
+            if (!pageOwnership.isRetained(old)) old.release()
         }
         dismiss()
         currentTitle = ""
