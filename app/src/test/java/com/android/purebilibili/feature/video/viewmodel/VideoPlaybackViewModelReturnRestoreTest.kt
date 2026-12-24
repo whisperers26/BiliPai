@@ -148,6 +148,20 @@ class VideoPlaybackViewModelReturnRestoreTest {
         }
     }
 
+    @Test fun retryContinuesWhereTheVideoFailed() = runTest(dispatcher) {
+        withLoadedPage { owner, player ->
+            owner.setPlaybackPreparationAllowed(true)
+            owner.reload()
+            every { player.playerError } returns mockk(relaxed = true)
+            every { player.currentPosition } returns 120_000L
+
+            owner.retry()
+            runCurrent()
+
+            verify { player.seekTo(120_000L) }
+        }
+    }
+
     private fun answerPlayUrlWith(data: PlayUrlData?) = coEvery {
         VideoRepository.getPlayUrlDataForPlaybackTransition(any(), any(), any(), any())
     } returns data

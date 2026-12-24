@@ -4424,6 +4424,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     fun retry() {
         val bvid = currentBvid.takeIf { it.isNotBlank() } ?: return
         val fallbackResumePositionMs = exoPlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        // The reload starts from the saved position, which is older than the one just watched.
+        playbackUseCase.savePosition(bvid, currentCid)
         val resumePlaybackAfterRetry = exoPlayer?.let { player ->
             resolvePlaybackIntentForSourceReplacement(
                 playWhenReady = player.playWhenReady,
