@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.settings
 
 import com.android.purebilibili.navigation3.BiliPaiNavKey
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -25,6 +26,23 @@ class SettingsItemSearchPolicyTest {
             assertEquals(item.sectionKey, result.focusId)
             assertEquals(BiliPaiNavKey.SettingsCategory(item.page), resolveSettingsSearchNavigation(result))
         }
+    }
+
+    /** A row whose title is not listed crashes its page as soon as the row is drawn. */
+    @Test
+    fun everyTitleThatAScreenAsksForIsListed() {
+        val sources = listOf(File("src/main/java"), File("app/src/main/java")).first { it.isDirectory }
+        val lookups = Regex("""(playbackSettingTitle|settingItemTitle)\(\s*"([^"]+)"""")
+        val asked = sources.walkTopDown().filter { it.extension == "kt" }
+            .flatMap { file -> lookups.findAll(file.readText()).map { it.groupValues[1] to it.groupValues[2] } }
+            .toSet()
+        assertTrue(asked.size > 100, "Only ${asked.size} title lookups found")
+        val missing = asked.filter { (function, settingId) ->
+            runCatching {
+                if (function == "playbackSettingTitle") playbackSettingTitle(settingId) else settingItemTitle(settingId)
+            }.isFailure
+        }
+        assertEquals(emptyList(), missing)
     }
 
     @Test
