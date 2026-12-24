@@ -149,9 +149,9 @@ class BackgroundAudioService : MediaSessionService() {
                     .setSilent(true).setOngoing(true).build(),
                 if (android.os.Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
         }
-        if (taskRemoved || nativeReleased) {
+        if (taskRemoved || nativeReleased || intent?.action == ACTION_CLOSE) {
             // A removed task is already closing and ends with the newest start itself.
-            if (nativeReleased) scope.launch { closeSession() }
+            if (nativeReleased || !taskRemoved) scope.launch { closeSession() }
             return START_NOT_STICKY
         }
         if (intent == null && snapshot == null) restoring = scope.launch {
@@ -612,6 +612,7 @@ class BackgroundAudioService : MediaSessionService() {
 
     companion object {
         const val ACTION_PROMOTE = "bilipai.audio.PROMOTE"
+        const val ACTION_CLOSE = "bilipai.audio.CLOSE"
         private const val NOTIFICATION_ID = 5101
         private const val CHANNEL_ID = "background_audio"
     }
