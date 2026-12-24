@@ -476,6 +476,7 @@ internal fun VideoDetailScreenStateHolder(
     isInPipMode: Boolean = false,
     isVisible: Boolean = true,
     isPlaybackSessionActive: Boolean = isVisible,
+    isAnotherVideoActive: Boolean = false,
     isOrientationOwner: Boolean = isVisible && !keepLoadedContentForBackPreview,
     onImmersivePlaybackChanged: (Boolean) -> Unit = {},
     viewModel: VideoPlaybackViewModel = viewModel(),
@@ -2152,6 +2153,7 @@ internal fun VideoDetailScreenStateHolder(
         isVisible = isPlaybackSessionActive,
         sharedBoundsActive = sharedBoundsActive,
         isExitTransitionInProgress = isExitTransitionInProgress,
+        isAnotherVideoActive = isAnotherVideoActive,
     )
     // 初始化播放器状态
     val playerState = rememberVideoPlayerState(

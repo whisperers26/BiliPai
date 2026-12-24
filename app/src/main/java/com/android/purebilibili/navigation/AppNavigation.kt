@@ -3715,6 +3715,9 @@ fun AppNavigation(
                                 isVisible = videoDetailPlaybackSessionActive &&
                                     navigation3BackStack.lastOrNull() !is BiliPaiNavKey.AudioMode,
                                 isPlaybackSessionActive = videoDetailPlaybackSessionActive,
+                                isAnotherVideoActive = navigation3BackStack.lastOrNull().let {
+                                    it is BiliPaiNavKey.VideoDetail && it != videoKey
+                                },
                                 isOrientationOwner = navigation3BackStack.lastOrNull() == videoKey,
                                 startInFullscreen = videoKey.fullscreen,
                                 startAudioFromRoute = videoKey.startAudio,

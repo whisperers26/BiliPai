@@ -695,6 +695,19 @@ class VideoDetailReturnCoverPolicyTest {
     }
 
     @Test
+    fun `closing video never restarts once another video took over`() {
+        fun active(isVisible: Boolean) = shouldKeepPlaybackSessionActiveForSharedReturnMorph(
+            isVisible = isVisible,
+            sharedBoundsActive = true,
+            isExitTransitionInProgress = true,
+            isAnotherVideoActive = true,
+        )
+        assertFalse(active(isVisible = false))
+        // The page being returned to stays active while the closing page moves away.
+        assertTrue(active(isVisible = true))
+    }
+
+    @Test
     fun `shared return morph keeps playback session after stack pop`() {
         // 轻滑即松：栈已非详情但 exit morph 仍在 → 必须保活，否则前半段黑壳。
         assertTrue(
