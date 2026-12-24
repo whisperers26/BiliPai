@@ -8,6 +8,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.android.purebilibili.core.plugin.PluginManager
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.data.model.VideoLoadError
 import com.android.purebilibili.data.model.response.Dash
 import com.android.purebilibili.data.model.response.DashVideo
 import com.android.purebilibili.data.model.response.Durl
@@ -16,6 +17,7 @@ import com.android.purebilibili.data.model.response.PlayUrlData
 import com.android.purebilibili.data.model.response.VideoTag
 import com.android.purebilibili.data.model.response.ViewInfo
 import com.android.purebilibili.data.repository.VideoRepository
+import com.android.purebilibili.feature.video.usecase.VideoPlaybackUseCase
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -225,6 +227,20 @@ class VideoPlaybackViewModelReturnRestoreTest {
         }
     }
 
+    @Test fun retryAfterAFailedLoadIgnoresThePreviousVideosPosition() = runTest(dispatcher) {
+        withLoadedPage { owner, player ->
+            owner.setPlaybackPreparationAllowed(true)
+            owner.reload()
+            // The next video failed to load, so the player still holds the one before it.
+            owner.show(VideoPlaybackUiState.Error(VideoLoadError.NetworkError))
+            every { player.currentPosition } returns 600_000L
+
+            owner.retry()
+
+            assertEquals(0L, owner.playbackUseCase().getCachedPosition(BVID, CID))
+        }
+    }
+
     @Test fun retryContinuesWhereTheVideoFailed() = runTest(dispatcher) {
         withLoadedPage { owner, player ->
             owner.setPlaybackPreparationAllowed(true)
@@ -295,6 +311,9 @@ class VideoPlaybackViewModelReturnRestoreTest {
         val field = javaClass.getDeclaredField("_uiState").apply { isAccessible = true }
         (field.get(this) as MutableStateFlow<VideoPlaybackUiState>).value = state
     }
+
+    private fun VideoPlaybackViewModel.playbackUseCase() =
+        javaClass.getDeclaredField("playbackUseCase").apply { isAccessible = true }.get(this) as VideoPlaybackUseCase
 
     private fun loadedVideo(playUrl: String, quality: Int) = VideoPlaybackUiState.Success(
         info = ViewInfo(bvid = BVID, cid = CID, pages = listOf(Page(cid = CID), Page(cid = 8L))),
