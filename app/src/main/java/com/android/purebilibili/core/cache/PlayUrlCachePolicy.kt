@@ -22,3 +22,7 @@ internal fun resolvePlayUrlCacheExpiresAt(
     return if (deadlineMs == null) maxExpiresAtMs
     else minOf(maxExpiresAtMs, deadlineMs - safetyMarginMs)
 }
+
+/** True once a link's own deadline has passed; links without one never expire here. */
+internal fun arePlayUrlsExpired(urls: List<String>, nowMs: Long): Boolean =
+    resolvePlayUrlCacheExpiresAt(timestampMs = nowMs, maxAgeMs = 1L, urls = urls) <= nowMs

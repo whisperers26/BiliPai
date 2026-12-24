@@ -11,6 +11,15 @@ class PlayUrlCachePolicyTest {
     private val maxAgeMs = 600_000L
 
     @Test
+    fun `links expire at their own deadline only`() {
+        val now = 1_000_000_000L
+        val video = "https://example.com/v.m4s?deadline=1000100"
+        assertFalse(arePlayUrlsExpired(listOf(video), now))
+        assertTrue(arePlayUrlsExpired(listOf(video, "https://example.com/a.m4s?deadline=999999"), now))
+        assertFalse(arePlayUrlsExpired(listOf("file:///video.mp4", ""), now))
+    }
+
+    @Test
     fun unsignedUrlsUseTheExistingMaximumAge() {
         assertEquals(nowMs + maxAgeMs, resolvePlayUrlCacheExpiresAt(nowMs, maxAgeMs, listOf("https://example.com/video")))
     }

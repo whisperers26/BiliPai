@@ -35,7 +35,7 @@ class VideoLoadRequestPolicyTest {
                 "VideoRepository.getPlayUrlDataForPlaybackTransition("
             )
         )
-        assertTrue(switchBlock.contains("currentQuality = selection.actualQuality"))
+        assertTrue(switchBlock.contains("subtitleClearedState.withStreamPlayback(playback)"))
         assertTrue(switchBlock.contains("info = current.info.copy(cid = page.cid)"))
         assertTrue(switchBlock.contains("currentCid = previousCid"))
     }

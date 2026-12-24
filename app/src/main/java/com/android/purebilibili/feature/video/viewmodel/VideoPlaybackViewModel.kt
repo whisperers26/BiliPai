@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import com.android.purebilibili.core.cache.PlayUrlCache
+import com.android.purebilibili.core.cache.arePlayUrlsExpired
 import com.android.purebilibili.core.cooldown.PlaybackCooldownManager
 import com.android.purebilibili.core.lifecycle.BackgroundManager
 import com.android.purebilibili.core.plugin.PluginManager
@@ -3283,7 +3284,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             } else if (currentSuccess.info.cid > 0L) {
                 currentCid = currentSuccess.info.cid
             }
-            if (playbackPreparationAllowed.value) {
+            // Links last about two hours. A player that has to load again needs fresh ones, on a late
+            // return as well as on the retry after a failed request.
+            val needsFreshLinks = !isPlayerHealthy && arePlayUrlsExpired(
+                urls = listOfNotNull(currentSuccess.playUrl, currentSuccess.audioUrl),
+                nowMs = System.currentTimeMillis(),
+            )
+            if (playbackPreparationAllowed.value && !needsFreshLinks) {
                 restoreLoadedPlayback(playbackRequest, currentSuccess, isSamePlaybackRequest)
             } else {
                 // A page rebuilt on return attaches its new player only when the entry gate opens.
@@ -3291,11 +3298,25 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 activeLoadJob?.cancel()
                 activeLoadJob = viewModelScope.launch {
                     playbackPreparationAllowed.first { it }
+                    // The waiting player holds the play intent, so play, pause and leaving the app still count.
+                    if (needsFreshLinks) exoPlayer?.playWhenReady = shouldAutoPlay(playbackRequest)
+                    val freshData = if (needsFreshLinks) fetchFreshPlayUrlData(currentSuccess) else null
+                    // A part switch under way either replaces this page or, when it fails, brings it back.
+                    while (pageSwitchJob?.isActive == true) pageSwitchJob?.join()
+                    val request = exoPlayer?.takeIf { needsFreshLinks }
+                        ?.let { playbackRequest.copy(autoPlay = it.playWhenReady) } ?: playbackRequest
                     val loaded = _uiState.value as? VideoPlaybackUiState.Success ?: return@launch
                     if (loaded.info.bvid == currentSuccess.info.bvid &&
                         loaded.info.cid == currentSuccess.info.cid
                     ) {
-                        restoreLoadedPlayback(playbackRequest, loaded, isSamePlaybackRequest)
+                        // Chosen for the current state, because the quality may have been changed meanwhile.
+                        // Without fresh links the old ones still get their chance, for example from the media cache.
+                        val fresh = freshData?.let {
+                            resolveStreamPlayback(loaded, it, audioQuality = loaded.requestedAudioQuality)
+                        }
+                        val restored = fresh?.let { loaded.withStreamPlayback(it) } ?: loaded
+                        _uiState.value = restored
+                        restoreLoadedPlayback(request, restored, isSamePlaybackRequest, fresh?.cdn)
                     }
                 }
             }
@@ -3862,11 +3883,16 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    private fun shouldAutoPlay(request: PlaybackRequest): Boolean = request.autoPlay ?: appContext?.let {
+        com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(it)
+    } ?: true
+
     /** Puts the media of an already loaded page back into the attached player, keeping its UI. */
     private fun restoreLoadedPlayback(
         playbackRequest: PlaybackRequest,
         currentSuccess: VideoPlaybackUiState.Success,
         isSamePlaybackRequest: Boolean,
+        freshLinks: PlaybackCdnCandidateSelection? = null,
     ) {
         val player = exoPlayer
         if (player != null) {
@@ -3890,13 +3916,12 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 ) ||
                     // 已有 media 但会话不健康（从子详情返回常见）：仍保留 Success UI，只重绑播放器
                     !isPlayerHealthy ||
+                    freshLinks != null ||
                     !isSamePlaybackRequest
 
             if (shouldSoftRestorePlayer) {
                 val restorePositionMs = playbackUseCase.getCachedPosition(currentBvid, currentCid)
-                val shouldAutoPlay = playbackRequest.autoPlay ?: appContext?.let {
-                    com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(it)
-                } ?: true
+                val shouldAutoPlay = shouldAutoPlay(playbackRequest)
                 relatedPlaybackPreparedToken = currentLoadRequestToken
                 relatedFirstFrameToken = -1L
                 playResolvedPlayback(
@@ -3905,6 +3930,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     adaptiveDashSource = currentSuccess.adaptiveDashSource,
                     startPositionMs = restorePositionMs,
                     playWhenReady = shouldAutoPlay,
+                    cdnFallbackState = freshLinks?.fallbackState ?: PlaybackCdnFallbackState.Inactive,
+                    cdnCacheKeysByUrl = freshLinks?.cdnCacheKeysByUrl.orEmpty(),
                 )
                 Logger.d(
                     "PlayerVM",
@@ -3916,9 +3943,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     relatedFirstFrameToken = currentLoadRequestToken
                 }
                 com.android.purebilibili.core.player.PlayerVolumeController.applyPreferredVolume(player)
-                val shouldAutoPlay = playbackRequest.autoPlay ?: appContext?.let {
-                    com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(it)
-                } ?: true
+                val shouldAutoPlay = shouldAutoPlay(playbackRequest)
                 if (shouldAutoPlay && !player.isPlaying) {
                     player.play()
                 }
@@ -4409,7 +4434,12 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     
     fun retry() {
         val bvid = currentBvid.takeIf { it.isNotBlank() } ?: return
-        val fallbackResumePositionMs = exoPlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        // After a failed load the player may still hold the video before this one.
+        val loaded = (_uiState.value as? VideoPlaybackUiState.Success)?.info
+        val playerHoldsThisVideo = loaded?.bvid == bvid && loaded.cid == currentCid
+        val fallbackResumePositionMs = exoPlayer?.currentPosition?.takeIf { playerHoldsThisVideo }?.coerceAtLeast(0L) ?: 0L
+        // The reload starts from the saved position, which is older than the one just watched.
+        if (playerHoldsThisVideo) playbackUseCase.savePosition(bvid, currentCid)
         val resumePlaybackAfterRetry = exoPlayer?.let { player ->
             resolvePlaybackIntentForSourceReplacement(
                 playWhenReady = player.playWhenReady,
@@ -7810,7 +7840,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 .distinct()
         )
 
-        val currentPos = playbackUseCase.getCurrentPosition().coerceAtLeast(0L)
+        // A returned page that still waits for its links has an empty player at 0.
+        val currentPos = if (exoPlayer?.mediaItemCount == 0) playbackUseCase.getCachedPosition(currentBvid, currentCid)
+        else playbackUseCase.getCurrentPosition().coerceAtLeast(0L)
         val playWhenReadyAfterSwitch = exoPlayer?.let { player ->
             resolvePlaybackIntentForSourceReplacement(
                 playWhenReady = player.playWhenReady,
@@ -8084,44 +8116,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     audioLang = current.currentAudioLang
                 )
                 if (playUrlData != null) {
-                    //  [新增] 获取音频/视频偏好
-                    val settingsCodecPreference = appContext?.let { 
-                        com.android.purebilibili.core.store.SettingsManager.getVideoCodecSync(it) 
-                    } ?: HEVC_CODEC_KEY
-                    val sessionBlockedCodecs = playbackSessionStore.state.value.blockedVideoCodecs
-                    val videoCodecPreference = resolveEffectiveVideoCodecPreference(
-                        requestCodecOverride = null,
-                        settingsCodecPreference = settingsCodecPreference,
-                        sessionBlockedCodecs = sessionBlockedCodecs
-                    )
-                    val videoSecondCodecPreference = appContext?.let {
-                        com.android.purebilibili.core.store.SettingsManager.getVideoSecondCodecSync(it)
-                    } ?: AVC_CODEC_KEY
-                    val audioQualityPreference = appContext?.let { context ->
-                        resolveRequestedAudioQuality(
-                            defaultAudioQuality = com.android.purebilibili.core.store.player.PlayerSettingsStore
-                                .getCachedDefaultAudioQuality(context),
-                            rememberedAudioQuality = com.android.purebilibili.core.store.player.PlayerSettingsStore
-                                .getCachedLastSelectedAudioQuality(context)
-                        )
-                    } ?: -1
-                    
-                    val isHevcSupported = com.android.purebilibili.core.util.MediaUtils.isHevcSupported()
-                    val isAv1Supported = resolveEffectiveAv1Support(
-                        deviceSupportsAv1 = com.android.purebilibili.core.util.MediaUtils.isAv1Supported(),
-                        sessionBlockedCodecs = sessionBlockedCodecs
-                    )
-                    
-                    val selection = playbackUseCase.resolvePlaybackSelection(
-                        playUrlData = playUrlData,
-                        targetQuality = current.currentQuality,
-                        audioQualityPreference = audioQualityPreference,
-                        videoCodecPreference = videoCodecPreference,
-                        videoSecondCodecPreference = videoSecondCodecPreference,
-                        playbackQualityMode = current.playbackQualityMode,
-                        isHevcSupported = isHevcSupported,
-                        isAv1Supported = isAv1Supported
-                    )
+                    val playback = resolveStreamPlayback(current, playUrlData)
                     val sharedAudioPosition = if (_isInAudioMode.value && !ignoreSavedProgress) {
                         appContext?.let { context ->
                             try {
@@ -8143,37 +8138,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         ignoreSavedProgress = ignoreSavedProgress
                     )
                     
-                    if (selection != null) {
+                    if (playback != null) {
                         if (switchGeneration != pageSwitchGeneration) return@launch
-                        val cdnSelection = resolvePlaybackCdnCandidateSelection(
-                            videoUrl = selection.videoUrl,
-                            audioUrl = selection.audioUrl,
-                            quality = selection.actualQuality,
-                            cachedDashVideos = selection.cachedDashVideos,
-                            cachedDashAudios = selection.cachedDashAudios,
-                            adaptiveDashSource = selection.adaptiveDashSource
-                        )
-                        val switchedState = subtitleClearedState.copy(
-                            info = current.info.copy(cid = page.cid), playUrl = cdnSelection.playUrl, audioUrl = cdnSelection.audioUrl,
+                        val cdnSelection = playback.cdn
+                        val switchedState = subtitleClearedState.withStreamPlayback(playback).copy(
+                            info = current.info.copy(cid = page.cid),
                             startPosition = restoredPosition, isQualitySwitching = false,
-                            pendingPlaybackTransitionPositionMs = restoredPosition.coerceAtLeast(0L),
-                            currentQuality = selection.actualQuality,
-                            adaptiveDashSource = cdnSelection.adaptiveDashSource,
-                            qualityIds = selection.qualityIds,
-                            qualityLabels = selection.qualityLabels,
-                            switchableQualityIds = selection.switchableQualityIds,
-                            cachedDashVideos = selection.cachedDashVideos,
-                            cachedDashAudios = selection.cachedDashAudios,
-                            cachedDash = selection.cachedDash,
-                            requestedAudioQuality = selection.requestedAudioQuality,
-                            selectedAudioQuality = selection.selectedAudioQuality,
-                            availableAudioQualities = selection.availableAudioQualities,
-                            audioFallbackReason = selection.audioFallbackReason,
-                            currentCdnIndex = 0,
-                            allVideoUrls = cdnSelection.allVideoUrls,
-                            allAudioUrls = cdnSelection.allAudioUrls,
-                            cdnCandidateSources = cdnSelection.candidateSources,
-                            cdnLineDiagnostics = cdnSelection.lineDiagnostics
+                            pendingPlaybackTransitionPositionMs = restoredPosition.coerceAtLeast(0L)
                         )
                         // Commit both the media identity and its UI state before replacing the
                         // player source. Media3 may dispatch synchronous source callbacks; those
@@ -8228,6 +8199,111 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             }
         }
     }
+
+    private class StreamPlayback(
+        val selection: PlaybackSelectionResult,
+        val cdn: PlaybackCdnCandidateSelection
+    )
+
+    /** Picks the streams of [playUrlData] that match what [current] plays, and the links to load them from. */
+    private fun resolveStreamPlayback(
+        current: VideoPlaybackUiState.Success,
+        playUrlData: PlayUrlData,
+        audioQuality: Int? = null
+    ): StreamPlayback? {
+        //  [新增] 获取音频/视频偏好
+        val settingsCodecPreference = appContext?.let {
+            com.android.purebilibili.core.store.SettingsManager.getVideoCodecSync(it)
+        } ?: HEVC_CODEC_KEY
+        val sessionBlockedCodecs = playbackSessionStore.state.value.blockedVideoCodecs
+        val videoCodecPreference = resolveEffectiveVideoCodecPreference(
+            requestCodecOverride = null,
+            settingsCodecPreference = settingsCodecPreference,
+            sessionBlockedCodecs = sessionBlockedCodecs
+        )
+        val videoSecondCodecPreference = appContext?.let {
+            com.android.purebilibili.core.store.SettingsManager.getVideoSecondCodecSync(it)
+        } ?: AVC_CODEC_KEY
+        val audioQualityPreference = audioQuality ?: appContext?.let { context ->
+            resolveRequestedAudioQuality(
+                defaultAudioQuality = com.android.purebilibili.core.store.player.PlayerSettingsStore
+                    .getCachedDefaultAudioQuality(context),
+                rememberedAudioQuality = com.android.purebilibili.core.store.player.PlayerSettingsStore
+                    .getCachedLastSelectedAudioQuality(context)
+            )
+        } ?: -1
+
+        val isHevcSupported = com.android.purebilibili.core.util.MediaUtils.isHevcSupported()
+        val isAv1Supported = resolveEffectiveAv1Support(
+            deviceSupportsAv1 = com.android.purebilibili.core.util.MediaUtils.isAv1Supported(),
+            sessionBlockedCodecs = sessionBlockedCodecs
+        )
+
+        val selection = playbackUseCase.resolvePlaybackSelection(
+            playUrlData = playUrlData,
+            targetQuality = current.currentQuality,
+            audioQualityPreference = audioQualityPreference,
+            videoCodecPreference = videoCodecPreference,
+            videoSecondCodecPreference = videoSecondCodecPreference,
+            playbackQualityMode = current.playbackQualityMode,
+            isHevcSupported = isHevcSupported,
+            isAv1Supported = isAv1Supported
+        ) ?: return null
+        return StreamPlayback(
+            selection = selection,
+            cdn = resolvePlaybackCdnCandidateSelection(
+                videoUrl = selection.videoUrl,
+                audioUrl = selection.audioUrl,
+                quality = selection.actualQuality,
+                cachedDashVideos = selection.cachedDashVideos,
+                cachedDashAudios = selection.cachedDashAudios,
+                adaptiveDashSource = selection.adaptiveDashSource
+            )
+        )
+    }
+
+    /** New links for the quality and language [current] already plays, or null when they cannot be fetched. */
+    private suspend fun fetchFreshPlayUrlData(current: VideoPlaybackUiState.Success): PlayUrlData? {
+        val bvid = current.info.bvid
+        val cid = current.info.cid
+        val quality = current.currentQuality
+        val audioLang = current.currentAudioLang
+        var data: PlayUrlData? = null
+        try {
+            data = VideoRepository.getPlayUrlDataForPlaybackTransition(bvid, cid, quality, audioLang) ?: return null
+            // HDR and some other qualities are missing from the general answer and were asked for by themselves.
+            if (resolveStreamPlayback(current, data)?.selection?.actualQuality != quality) {
+                data = VideoRepository.getPlayUrlData(bvid, cid, quality, audioLang) ?: data
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w("PlayerVM", "Could not refresh expired links for $bvid", e)
+        }
+        return data
+    }
+
+    private fun VideoPlaybackUiState.Success.withStreamPlayback(playback: StreamPlayback) = copy(
+        playUrl = playback.cdn.playUrl,
+        audioUrl = playback.cdn.audioUrl,
+        currentQuality = playback.selection.actualQuality,
+        adaptiveDashSource = playback.cdn.adaptiveDashSource,
+        qualityIds = playback.selection.qualityIds,
+        qualityLabels = playback.selection.qualityLabels,
+        switchableQualityIds = playback.selection.switchableQualityIds,
+        cachedDashVideos = playback.selection.cachedDashVideos,
+        cachedDashAudios = playback.selection.cachedDashAudios,
+        cachedDash = playback.selection.cachedDash,
+        requestedAudioQuality = playback.selection.requestedAudioQuality,
+        selectedAudioQuality = playback.selection.selectedAudioQuality,
+        availableAudioQualities = playback.selection.availableAudioQualities,
+        audioFallbackReason = playback.selection.audioFallbackReason,
+        currentCdnIndex = 0,
+        allVideoUrls = playback.cdn.allVideoUrls,
+        allAudioUrls = playback.cdn.allAudioUrls,
+        cdnCandidateSources = playback.cdn.candidateSources,
+        cdnLineDiagnostics = playback.cdn.lineDiagnostics
+    )
 
     private fun maybeAnnounceRestoredPlaybackPosition() {
         val notice = pendingPlaybackResumeNotice ?: return
