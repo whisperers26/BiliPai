@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.android.purebilibili.core.player.policy.PlaybackQualityMode
 import com.android.purebilibili.core.plugin.PluginManager
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.data.model.VideoLoadError
@@ -186,6 +187,74 @@ class VideoPlaybackViewModelReturnRestoreTest {
             val state = owner.uiState.value as VideoPlaybackUiState.Success
             assertEquals(80, state.currentQuality)
             assertEquals("https://example.com/80.m4s", state.playUrl)
+        }
+    }
+
+    @Test fun qualityThatBroughtItsOwnLinksIsNotReplaced() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            answerHdrWith(HDR_LINKS)
+            val newPlayer = loadingPlayer()
+            returnToNewPlayer(owner, newPlayer)
+
+            owner.chooseHdr()
+            advanceTimeBy(1_001L)
+
+            val state = owner.uiState.value as VideoPlaybackUiState.Success
+            assertEquals(125, state.currentQuality)
+            assertEquals(HDR_URL, state.playUrl)
+            verify(exactly = 1) { newPlayer.setMediaItem(any<MediaItem>()) }
+        }
+    }
+
+    @Test fun newLinksWaitForAQualityThatIsStillLoading() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            answerHdrWith(HDR_LINKS, afterMs = 2_000L)
+            val newPlayer = loadingPlayer()
+            returnToNewPlayer(owner, newPlayer)
+
+            owner.chooseHdr()
+            advanceTimeBy(1_500L)
+            verify(exactly = 0) { newPlayer.setMediaItem(any<MediaItem>()) }
+            advanceTimeBy(1_000L)
+
+            assertEquals(HDR_URL, (owner.uiState.value as VideoPlaybackUiState.Success).playUrl)
+            verify(exactly = 1) { newPlayer.setMediaItem(any<MediaItem>()) }
+        }
+    }
+
+    @Test fun failedQualityChangeStillGetsTheNewLinks() = runTest(dispatcher) {
+        withLoadedPage(EXPIRED_URL) { owner, _ ->
+            answerPlayUrlWith(NEW_LINKS, afterMs = 1_000L)
+            answerHdrWith(null, afterMs = 2_000L)
+            val newPlayer = loadingPlayer()
+            returnToNewPlayer(owner, newPlayer)
+
+            owner.chooseHdr()
+            advanceTimeBy(2_001L)
+
+            val state = owner.uiState.value as VideoPlaybackUiState.Success
+            assertEquals(NEW_URL, state.playUrl)
+            assertEquals(32, state.currentQuality)
+            assertEquals(PlaybackQualityMode.AUTO, state.playbackQualityMode)
+            assertFalse(state.isQualitySwitching)
+            verify(exactly = 1) { newPlayer.setMediaItem(any<MediaItem>()) }
+        }
+    }
+
+    @Test fun returnWithValidLinksDoesNotWaitForAQuality() = runTest(dispatcher) {
+        withLoadedPage { owner, _ ->
+            answerHdrWith(HDR_LINKS, afterMs = 2_000L)
+            owner.chooseHdr()
+            runCurrent()
+            val newPlayer = loadingPlayer()
+
+            returnToNewPlayer(owner, newPlayer)
+            verify(exactly = 1) { newPlayer.setMediaItem(any<MediaItem>()) }
+            advanceTimeBy(2_001L)
+
+            assertEquals(HDR_URL, (owner.uiState.value as VideoPlaybackUiState.Success).playUrl)
         }
     }
 
