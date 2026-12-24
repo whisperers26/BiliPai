@@ -1638,6 +1638,17 @@ class MiniPlayerManager private constructor(private val context: Context) :
     internal fun isPlayerRetainedByPage(target: ExoPlayer): Boolean =
         pageOwnership.isRetained(target)
 
+    /** Whether [target] was playing when another page took the session from it. */
+    internal fun consumeInterruptedPlayback(target: ExoPlayer): Boolean =
+        pageOwnership.consumeInterrupted(target)
+
+    /** Releases the player of a disposed page, unless the mini window goes on playing it. */
+    internal fun releasePagePlayer(target: ExoPlayer) {
+        if (pageOwnership.isRetained(target) || (isMiniMode && isPlayerManaged(target))) return
+        clearExternalPlayerIfMatches(target)
+        target.release()
+    }
+
     /**
      * 仅当外部播放器引用匹配目标实例时才清理，避免误清理新播放器引用。
      */
@@ -2444,6 +2455,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
         AudioNowPlayingSession.publishBarOverlayVisible(false)
         if (_externalPlayer === incomingPlayer) return
         _externalPlayer?.let { old ->
+            pageOwnership.markInterrupted(old, wasPlaying = old.playWhenReady)
             old.pause()
             clearExternalPlayerIfMatches(old)
         }
@@ -2570,6 +2582,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
         val previousPlayer = _externalPlayer
         if (previousPlayer != null && previousPlayer !== incomingPlayer) {
             previousPlayer.removeListener(playerListener)
+            pageOwnership.markInterrupted(previousPlayer, wasPlaying = previousPlayer.playWhenReady)
             previousPlayer.pause()
             // Switching sessions must not invalidate a parent detail still on the back stack.
             // Once its page is disposed, the manager owns cleanup of the transferred player.
